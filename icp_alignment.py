@@ -69,31 +69,56 @@ def _principal_frame(points: np.ndarray):
     return values, vectors, relative_gaps
 
 
-def _icp_refine(source, target, initial_rotation, max_iterations, tolerance, trim_fraction):
-    tree = cKDTree(target)
+def _icp_refine(source: np.ndarray, target: np.ndarray, initial_rotation: np.ndarray,
+                 max_iterations: int, tolerance: float, trim_fraction: float):
+    """Refine a rigid transform on a deterministic sample; validate on all points."""
+    max_points = 8000
+    if max(len(source), len(target)) <= 20000:
+        max_points = max(len(source), len(target))
+
+    # Coordinate-sorted sampling is invariant to vertex-array reordering when
+    # the coordinate frame is unchanged. Small meshes use every vertex.
+    src_order = np.lexsort((source[:, 2], source[:, 1], source[:, 0]))
+    tgt_order = np.lexsort((target[:, 2], target[:, 1], target[:, 0]))
+    src_idx = src_order[np.linspace(0, len(src_order) - 1,
+                                    min(len(src_order), max_points), dtype=np.int64)]
+    tgt_idx = tgt_order[np.linspace(0, len(tgt_order) - 1,
+                                    min(len(tgt_order), max_points), dtype=np.int64)]
+    target_sample = target[tgt_idx]
+    tree_sample = cKDTree(target_sample)
+
     aligned = source @ initial_rotation.T
+    aligned_sample = aligned[src_idx].copy()
     total_rotation = initial_rotation.copy()
     previous = np.inf
-    residual = np.inf
 
-    for _ in range(max_iterations):
-        distances, indices = tree.query(aligned, k=1)
+    for iteration in range(min(int(max_iterations), 50)):
+        distances, indices = tree_sample.query(aligned_sample, k=1)
         cutoff = np.quantile(distances, trim_fraction)
         keep = distances <= cutoff
         if np.count_nonzero(keep) < 3:
             raise ValueError("ICP could not find enough reliable correspondences.")
-        rotation, translation = _best_fit_transform(aligned[keep], target[indices[keep]])
+
+        rotation, translation = _best_fit_transform(
+            aligned_sample[keep], target_sample[indices[keep]]
+        )
         aligned = aligned @ rotation.T + translation
+        aligned_sample = aligned_sample @ rotation.T + translation
         total_rotation = rotation @ total_rotation
 
-        updated_distances, _ = tree.query(aligned, k=1)
+        updated_distances, _ = tree_sample.query(aligned_sample, k=1)
         updated_cutoff = np.quantile(updated_distances, trim_fraction)
         residual = float(np.mean(updated_distances[updated_distances <= updated_cutoff]))
-        if abs(previous - residual) <= tolerance:
+        if iteration >= 4 and abs(previous - residual) <= max(tolerance, abs(previous) * 1e-4):
             break
         previous = residual
-    return aligned, total_rotation, residual
 
+    # The acceptance residual is always evaluated at full mesh resolution.
+    full_tree = cKDTree(target)
+    full_distances, _ = full_tree.query(aligned, k=1)
+    full_cutoff = np.quantile(full_distances, trim_fraction)
+    residual = float(np.mean(full_distances[full_distances <= full_cutoff]))
+    return aligned, total_rotation, residual
 
 def icp_align_candidates(source, target, max_iterations=100, tolerance=1e-7, trim_fraction=0.85):
     """Return rigid ICP hypotheses ordered by geometric residual.

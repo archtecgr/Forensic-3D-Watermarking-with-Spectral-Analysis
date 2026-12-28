@@ -139,7 +139,8 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
 
         recovered = extract_watermark_payload(
             suspect_reindexed, aligned_original, original_faces,
-            keydata["eigenvectors"], vertex_mass=keydata["vertex_mass"]
+            keydata["eigenvectors"], vertex_mass=keydata["vertex_mass"],
+            mass_projected_basis=keydata.get("mass_projected_basis")
         )
         correlation = compute_correlation(recovered, keydata["payload"])
         scored.append({

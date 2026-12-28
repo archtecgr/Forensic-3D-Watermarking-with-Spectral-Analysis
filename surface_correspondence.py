@@ -50,53 +50,55 @@ class TriangleSurfaceIndex:
         w = (d00 * d21 - d01 * d20) / safe
         return np.column_stack((1.0 - v - w, v, w))
 
-    def query(self, points, chunk_size=1024):
-        """Return exact closest points, distances, face IDs and barycentrics."""
-        from trimesh.triangles import closest_point
 
+    def query(self, points, chunk_size=1024, max_distance=None):
+        """Exact closest points, with an optional bounded-distance fast path."""
+        from trimesh.triangles import closest_point
         points = np.asarray(points, dtype=np.float64)
         if points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all():
             raise ValueError("Query points must be a finite (n, 3) array.")
-        closest = np.empty_like(points)
+        closest = points.copy()
         distances = np.empty(len(points), dtype=np.float64)
-        face_ids = np.empty(len(points), dtype=np.int64)
-        barycentric = np.empty((len(points), 3), dtype=np.float64)
-
+        face_ids = np.full(len(points), -1, dtype=np.int64)
+        barycentric = np.zeros((len(points), 3), dtype=np.float64)
+        barycentric[:, 0] = 1.0
         for start in range(0, len(points), int(chunk_size)):
             stop = min(start + int(chunk_size), len(points))
             block = points[start:stop]
-            nearest_centroid_distance, _ = self.tree.query(block, k=1)
-            # This radius is a guaranteed superset of every triangle that could
-            # contain the closest point, using the global maximum triangle radius.
-            radii = nearest_centroid_distance + self.max_radius + 1e-12
-            candidate_lists = self.tree.query_ball_point(block, radii)
+            nearest, _ = self.tree.query(block, k=1)
+            if max_distance is None:
+                near_local = np.arange(len(block), dtype=np.int64)
+                far_local = np.empty(0, dtype=np.int64)
+            else:
+                lower_bound = np.maximum(0.0, nearest - self.max_radius)
+                far_local = np.flatnonzero(lower_bound > float(max_distance))
+                near_local = np.flatnonzero(lower_bound <= float(max_distance))
+                if len(far_local):
+                    distances[start + far_local] = lower_bound[far_local]
+            if not len(near_local):
+                continue
+            near_points = block[near_local]
+            radii = nearest[near_local] + self.max_radius + 1e-12
+            candidate_lists = self.tree.query_ball_point(near_points, radii)
             counts = np.fromiter((len(ids) for ids in candidate_lists), dtype=np.int64)
             if np.any(counts == 0):
                 raise RuntimeError("Triangle spatial index returned no candidates.")
-            pair_queries = np.repeat(np.arange(len(block), dtype=np.int64), counts)
-            pair_faces = np.concatenate([
-                np.asarray(ids, dtype=np.int64) for ids in candidate_lists
-            ])
-            query_points = block[pair_queries]
+            pair_queries = np.repeat(np.arange(len(near_points), dtype=np.int64), counts)
+            pair_faces = np.concatenate([np.asarray(ids, dtype=np.int64) for ids in candidate_lists])
+            query_points = near_points[pair_queries]
             projected = closest_point(self.triangles[pair_faces], query_points)
-            squared = np.einsum("ij,ij->i", projected - query_points,
-                                projected - query_points)
-            # Sort by query ID then exact point-to-triangle distance; the first
-            # pair in each query group is the globally closest candidate triangle.
+            squared = np.einsum("ij,ij->i", projected - query_points, projected - query_points)
             order = np.lexsort((squared, pair_queries))
             sorted_queries = pair_queries[order]
             first = np.r_[True, sorted_queries[1:] != sorted_queries[:-1]]
             best_pairs = order[first]
-            output_indices = start + pair_queries[best_pairs]
+            output_indices = start + near_local[pair_queries[best_pairs]]
             best_faces = pair_faces[best_pairs]
             best_points = projected[best_pairs]
             closest[output_indices] = best_points
             distances[output_indices] = np.sqrt(np.maximum(squared[best_pairs], 0.0))
             face_ids[output_indices] = best_faces
-            barycentric[output_indices] = self._barycentric(
-                best_points, self.triangles[best_faces]
-            )
-
+            barycentric[output_indices] = self._barycentric(best_points, self.triangles[best_faces])
         return closest, distances, face_ids, barycentric
 
 
@@ -136,14 +138,17 @@ class TriangleSurfaceIndex:
 
 
 def bidirectional_surface_correspondence(reference_vertices, reference_faces,
-                                         candidate_vertices, candidate_faces):
+                                         candidate_vertices, candidate_faces,
+                                         max_distance=0.04):
     """Project reference vertices onto candidate triangles and check reverse overlap."""
     reference_index = TriangleSurfaceIndex(reference_vertices, reference_faces)
     candidate_index = TriangleSurfaceIndex(candidate_vertices, candidate_faces)
     ref_points, ref_distances, ref_face_ids, ref_barycentric = candidate_index.query(
-        reference_vertices
+        reference_vertices, max_distance=max_distance
     )
-    _, reverse_distances, _, _ = reference_index.query(candidate_vertices)
+    _, reverse_distances, _, _ = reference_index.query(
+        candidate_vertices, max_distance=max_distance
+    )
     return {
         "projected_reference": ref_points,
         "reference_distances": ref_distances,

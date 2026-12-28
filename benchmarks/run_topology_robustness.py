@@ -99,21 +99,30 @@ def main():
     parser.add_argument("--fragmented-icp-objects", default="7,8,11")
     parser.add_argument("--password", required=True)
     parser.add_argument("--threshold", type=float, default=CORRELATION_THRESHOLD)
+    parser.add_argument("--methods", default="vertex,surface",
+                        help="Comma-separated audit methods: vertex,surface")
     parser.add_argument("--seed", type=int, default=20261229)
     args = parser.parse_args()
     if args.threshold != 0.70:
         parser.error("This milestone freezes the threshold at exactly 0.70")
+    methods = [item.strip() for item in args.methods.split(",") if item.strip()]
+    if not methods or any(item not in {"vertex", "surface"} for item in methods):
+        parser.error("--methods must contain vertex and/or surface")
     output = Path(args.out); output.mkdir(parents=True, exist_ok=True)
     cases_dir = output / "cases"; cases_dir.mkdir(exist_ok=True)
     rows = []
 
-    def audit_case(object_id, name, category, vv, ff, key_path, source_count):
+    def audit_case(object_id, name, category, vv, ff, key_path, source_count, method):
         path = cases_dir / f"object_{object_id:02d}_{name}.obj"
         save_mesh(str(path), vv, ff)
         started = time.perf_counter()
-        result = run_audit(str(path), str(key_path), args.password, correlation_threshold=0.70)
+        result = run_audit(
+            str(path), str(key_path), args.password,
+            correlation_threshold=0.70, correspondence_method=method
+        )
         return {
             "object": object_id, "case": name, "category": category,
+            "correspondence_method": method,
             "source_vertices": source_count, "candidate_vertices": len(vv),
             "candidate_faces": len(ff), "verdict": result.verdict,
             "correlation": result.correlation, "icp_error": result.icp_error,
@@ -136,13 +145,18 @@ def main():
             num_coefficients=10, safety_divisor=1000, mass_scheme="consistent")
         key_path = output / f"object_{object_id:02d}_v3.dna.npz"
         save_dna_keyfile(str(key_path), metadata, args.password)
-        rows.append(audit_case(object_id, "exact_marked", "positive",
-                               marked, faces, key_path, len(vertices)))
-        for name, vv, ff, category in transformed_cases(marked, faces, args.seed + object_id):
-            rows.append(audit_case(object_id, name, category, vv, ff, key_path, len(vertices)))
+        for method in methods:
+            rows.append(audit_case(object_id, "exact_marked", "positive",
+                                   marked, faces, key_path, len(vertices), method))
             persist()
-            print(f"Object {object_id:02d} {name}: {rows[-1]['verdict']} "
-                  f"(r={rows[-1]['correlation']:.4f})", flush=True)
+        for name, vv, ff, category in transformed_cases(marked, faces, args.seed + object_id):
+            for method in methods:
+                rows.append(audit_case(
+                    object_id, name, category, vv, ff, key_path, len(vertices), method
+                ))
+                persist()
+                print(f"Object {object_id:02d} {name} [{method}]: {rows[-1]['verdict']} "
+                      f"(r={rows[-1]['correlation']:.4f})", flush=True)
 
     for object_id in (int(x) for x in args.fragmented_icp_objects.split(",") if x):
         source = Path(args.input_dir) / f"object_{object_id:02d}.obj"
@@ -154,15 +168,18 @@ def main():
         save_dna_keyfile(str(key_path), metadata, args.password)
         permutation = np.random.default_rng(args.seed + 1000 + object_id).permutation(len(vertices))
         inverse = np.empty_like(permutation); inverse[permutation] = np.arange(len(vertices))
-        rows.append(audit_case(object_id, "fragmented_vertex_permutation", "positive",
-                               marked[permutation], inverse[faces], key_path, len(vertices)))
-        persist()
-        print(f"Fragmented Object {object_id:02d}: {rows[-1]['verdict']} "
-              f"(r={rows[-1]['correlation']:.4f})", flush=True)
+        for method in methods:
+            rows.append(audit_case(
+                object_id, "fragmented_vertex_permutation", "positive",
+                marked[permutation], inverse[faces], key_path, len(vertices), method
+            ))
+            persist()
+            print(f"Fragmented Object {object_id:02d} [{method}]: {rows[-1]['verdict']} "
+                  f"(r={rows[-1]['correlation']:.4f})", flush=True)
 
     summary = {
         "threshold": 0.70, "mass_scheme": "consistent", "keyfile_format_version": 3,
-        "seed": args.seed, "cases": rows,
+        "seed": args.seed, "methods": methods, "cases": rows,
         "caveat": "Engineering pilot only; source meshes are not verified independent archaeological objects.",
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2))

@@ -227,6 +227,14 @@ def test_consistent_mass_v3_keyfile_round_trip_and_full_audit(tmp_path):
     save_mesh(str(plain_path), vertices, faces)
     positive = run_audit(str(marked_path), str(keyfile), "benchmark-password")
     negative = run_audit(str(plain_path), str(keyfile), "benchmark-password")
+    permutation = np.random.default_rng(42).permutation(len(vertices))
+    inverse = np.empty_like(permutation)
+    inverse[permutation] = np.arange(len(vertices))
+    permuted_path = tmp_path / "consistent-permuted.obj"
+    save_mesh(str(permuted_path), marked[permutation], inverse[faces])
+    permuted = run_audit(str(permuted_path), str(keyfile), "benchmark-password")
     assert positive.verdict == "WATERMARK MATCH", positive.details
     assert positive.correlation > 0.99
     assert negative.verdict == "NO MATCH", negative.details
+    assert permuted.verdict == "WATERMARK MATCH", permuted.details
+    assert permuted.correlation > 0.90

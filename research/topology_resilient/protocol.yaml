@@ -1,0 +1,153 @@
+protocol_version: 1
+status: proposed_research_protocol
+baseline:
+  branch: fix/comprehensive-forensic-audit
+  research_branch: research/topology-resilient-embedding
+  correlation_threshold: 0.70
+  threshold_policy: frozen_for_direct_comparison
+  default_production_path_changes_allowed: false
+  consistent_mass_default: false
+
+reproducibility:
+  random_seeds:
+    - 20261229
+    - 20261230
+    - 20261231
+    - 20270101
+    - 20270102
+    - 20270103
+    - 20270104
+    - 20270105
+    - 20270106
+    - 20270107
+    - 20270108
+    - 20270109
+    - 20270110
+    - 20270111
+    - 20270112
+    - 20270113
+    - 20270114
+    - 20270115
+    - 20270116
+    - 20270117
+  repeat_trials_per_stochastic_condition: 20
+  deterministic_embedding_hashes_required: true
+  record_dependency_versions: true
+  record_source_mesh_sha256: true
+  record_transform_parameters: true
+  record_key_identifier_not_secret: true
+
+dataset:
+  split_unit: source_object
+  transformed_copies_must_stay_in_same_split: true
+  required_splits:
+    - development
+    - held_out
+  required_source_metadata:
+    - source_identifier
+    - source_url_or_collection_reference
+    - acquisition_method
+    - acquisition_date_if_known
+    - processing_history
+    - license_or_access_basis
+    - mesh_sha256
+  exclude_unverified_provenance_claims: true
+
+transformations:
+  rigid_and_scale:
+    enabled: true
+    rotation: arbitrary_3d
+    translation: deterministic
+    uniform_scale_factors: [0.5, 0.75, 1.0, 1.5, 2.0]
+  subdivision:
+    enabled: true
+    methods: [linear]
+    levels: [1, 2]
+  remeshing:
+    enabled: true
+    methods: [isotropic]
+    target_edge_length_relative_to_mean_edge: [0.75, 1.0, 1.5]
+  decimation:
+    enabled: true
+    target_face_reduction_fraction: [0.25, 0.50, 0.70]
+  smoothing:
+    enabled: true
+    methods: [taubin, laplacian]
+    severity_levels: [mild, moderate]
+    exact_parameters_must_be_recorded: true
+  reconstruction:
+    enabled: true
+    methods: [voxel_marching_cubes]
+    grid_divisors_of_mesh_diagonal: [150, 100, 75]
+    record_watertightness: true
+  cropping:
+    enabled: true
+    retained_surface_area_fraction: [0.90, 0.75, 0.60, 0.50]
+    record_actual_bidirectional_overlap: true
+  scanner_like_noise:
+    enabled: true
+    distribution: isotropic_gaussian
+    sigma_relative_to_mean_unique_edge: [0.001, 0.002, 0.005, 0.010]
+
+controls:
+  positives:
+    - exact_marked
+    - rigid_and_uniform_scale
+    - each_enabled_transformation
+  negatives:
+    - unmarked_original
+    - wrong_payload_key
+    - unrelated_source_object
+    - unrelated_marked_object
+  adversarial:
+    - targeted_smoothing
+    - local_signal_attenuation
+    - partial_signal_removal
+    - patch_replacement
+    - watermark_copy_attempt
+  keep_control_classes_separate: true
+
+metrics:
+  detection:
+    - verdict
+    - raw_score
+    - threshold_used
+    - false_accept_rate
+    - false_reject_rate
+    - roc_auc
+    - det_curve
+    - wilson_95_percent_intervals
+  registration:
+    - residual
+    - reference_coverage
+    - candidate_coverage
+    - correspondence_method
+    - approximate_search_flag
+  geometry_distortion:
+    - max_normal_displacement
+    - rms_normal_displacement
+    - symmetric_chamfer_distance
+    - surface_area_relative_change
+    - volume_relative_change_when_watertight
+    - normal_deviation
+    - mesh_validity
+  resources:
+    - wall_time_seconds
+    - peak_memory_bytes
+
+reporting:
+  report_per_source_object: true
+  report_per_transformation_and_severity: true
+  report_every_stochastic_trial: true
+  inconclusive_separate_from_no_match: true
+  repeated_trials_are_not_independent_specimens: true
+  threshold_tuning_allowed_on_held_out_data: false
+  require_method_ablation_for_hybrid: true
+
+promotion_gates:
+  require_held_out_object_improvement: true
+  require_negative_control_evaluation: true
+  require_distortion_limits_predeclared: true
+  require_repeatability: true
+  require_adversarial_evaluation_before_security_claims: true
+  production_integration_requires_separate_review: true

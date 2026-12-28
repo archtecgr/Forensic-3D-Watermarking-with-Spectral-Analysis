@@ -192,6 +192,13 @@ def test_audit_uses_indexed_correspondence_for_coincident_components(tmp_path, t
 def test_consistent_mass_basis_is_orthonormal_on_disconnected_mesh(tetrahedron):
     from consistent_mass_engine import build_consistent_mass, compute_consistent_spectral_basis
     vertices, faces = tetrahedron
+    single_values, single_basis, single_projected = compute_consistent_spectral_basis(
+        vertices, faces, k=3
+    )
+    assert single_values.shape == (3,)
+    assert single_basis.shape == (4, 3)
+    assert np.allclose(single_basis.T @ single_projected, np.eye(3), atol=1e-8)
+
     disconnected_vertices = np.vstack((vertices, vertices + np.array([5.0, 0.0, 0.0])))
     disconnected_faces = np.vstack((faces, faces + 4))
     values, basis, projected = compute_consistent_spectral_basis(

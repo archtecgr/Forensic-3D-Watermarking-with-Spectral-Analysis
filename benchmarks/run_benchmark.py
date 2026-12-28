@@ -108,6 +108,8 @@ def run(args):
     owner_key = "synthetic-owner-key-2026"
 
     vertices, faces = generate_sphere(radius=1.0, segments=24, rings=12)
+    # Break rotational symmetry so rigid-registration performance is meaningfully tested.
+    vertices = vertices * np.array([1.25, 0.90, 0.65], dtype=np.float64)
     marked, metadata = embed_watermark(
         vertices, faces, owner_key, num_coefficients=args.coefficients,
         safety_divisor=args.safety_divisor
@@ -133,9 +135,10 @@ def run(args):
         # Noise is parameterized relative to the maximum embedding displacement.
         for multiplier in (0.1, 0.25, 0.5, 1.0, 2.0):
             noisy = marked + rng.normal(0.0, multiplier * metadata["displacement_scale"], marked.shape)
+            label = "stress" if multiplier > 1.0 else "positive"
+            case_name = f"{label}_gaussian_noise_{multiplier:g}x_signal"
             rows.append(audit_case(
-                f"positive_gaussian_noise_{multiplier:g}x_signal",
-                "positive", noisy, faces, keyfile, password, workdir, threshold
+                case_name, label, noisy, faces, keyfile, password, workdir, threshold
             ))
 
         rows.append(audit_case("negative_unwatermarked_same_mesh", "negative", vertices, faces, keyfile, password, workdir, threshold))
@@ -179,12 +182,13 @@ def run(args):
         "python": platform.python_version(),
         "numpy": np.__version__,
         "scipy": scipy.__version__,
-        "mesh": {"type": "UV sphere", "vertices": len(vertices), "faces": len(faces), "average_edge_length": avg_edge},
+        "mesh": {"type": "triangulated ellipsoid (UV-sphere parameterization)", "vertices": len(vertices), "faces": len(faces), "average_edge_length": avg_edge},
         "watermark": {"coefficients": args.coefficients, "safety_divisor": args.safety_divisor, "max_displacement": metadata["displacement_scale"]},
         "threshold": threshold,
         "end_to_end": {
             "positive_trials": positive_count,
             "negative_trials": negative_count,
+            "stress_trials_excluded_from_rates": sum(r["label"] == "stress" for r in rows),
             "false_rejects": false_rejects,
             "false_reject_rate": false_rejects / positive_count if positive_count else None,
             "false_reject_wilson_95": wilson_interval(false_rejects, positive_count),

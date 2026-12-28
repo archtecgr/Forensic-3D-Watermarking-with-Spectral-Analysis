@@ -268,15 +268,15 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
             "with the payload in this keyfile. Treat this as technical evidence only, not proof "
             "of legal ownership or an independently validated forensic conclusion."
         )
-        if result.correspondence_method == "surface" and result.correspondence_approximate:
-            result.details += (
-                " Large-mesh correspondence used a bounded 16-triangle local search; "
-                "the result remains an experimental engineering observation."
-            )
     else:
         result.verdict = "NO MATCH"
         result.details = (
             "The extracted signal did not meet the configured threshold. The watermark may be "
             "absent, damaged, or outside the method's validated operating range."
+        )
+    if result.correspondence_method == "surface" and result.correspondence_approximate:
+        result.details += (
+            " Large-mesh correspondence used a bounded 16-triangle local search; "
+            "the result remains an experimental engineering observation."
         )
     return result

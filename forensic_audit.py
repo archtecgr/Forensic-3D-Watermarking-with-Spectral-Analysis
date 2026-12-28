@@ -44,6 +44,7 @@ class AuditResult:
         self.reference_surface_coverage = 0.0
         self.candidate_surface_coverage = 0.0
         self.correspondence_method = "vertex"
+        self.correspondence_approximate = False
 
 
 def _surface_weighted_projection(displacement, confidence, keydata):
@@ -135,6 +136,9 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
 
             distances = surface["reference_distances"]
             reverse_distances = surface["reverse_distances"]
+            result.correspondence_approximate = (
+                result.correspondence_approximate or bool(surface["approximate"])
+            )
             reference_mask = distances <= MAX_P95_CORRESPONDENCE_DISTANCE
             reference_coverage = float(np.mean(reference_mask))
             candidate_coverage = float(np.mean(
@@ -259,6 +263,11 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
             "with the payload in this keyfile. Treat this as technical evidence only, not proof "
             "of legal ownership or an independently validated forensic conclusion."
         )
+        if result.correspondence_method == "surface" and result.correspondence_approximate:
+            result.details += (
+                " Large-mesh correspondence used a bounded 64-triangle local search; "
+                "the result remains an experimental engineering observation."
+            )
     else:
         result.verdict = "NO MATCH"
         result.details = (

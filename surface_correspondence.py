@@ -111,3 +111,54 @@ def bidirectional_surface_correspondence(reference_vertices, reference_faces,
         "reference_barycentric": ref_barycentric,
         "reverse_distances": reverse_distances,
     }
+
+
+def _rigid_fit(source, target):
+    source_center = np.mean(source, axis=0)
+    target_center = np.mean(target, axis=0)
+    u, _, vt = np.linalg.svd((source - source_center).T @ (target - target_center))
+    rotation = vt.T @ u.T
+    if np.linalg.det(rotation) < 0:
+        vt[-1, :] *= -1.0
+        rotation = vt.T @ u.T
+    translation = target_center - rotation @ source_center
+    return rotation, translation
+
+
+def surface_icp_refine(aligned_source, target_vertices, target_faces,
+                       max_iterations=35, trim_fraction=0.70,
+                       max_sample_points=8000):
+    """Refine an existing rigid alignment against target triangles, not vertices."""
+    source = np.asarray(aligned_source, dtype=np.float64)
+    target_vertices = np.asarray(target_vertices, dtype=np.float64)
+    if source.ndim != 2 or source.shape[1] != 3 or len(source) < 3:
+        raise ValueError("Source must contain at least three 3D points.")
+    if not 0.5 <= float(trim_fraction) <= 1.0:
+        raise ValueError("trim_fraction must be between 0.5 and 1.")
+    index = TriangleSurfaceIndex(target_vertices, target_faces)
+    order = np.lexsort((source[:, 2], source[:, 1], source[:, 0]))
+    sample_indices = order[np.linspace(
+        0, len(order) - 1, min(len(order), int(max_sample_points)), dtype=np.int64
+    )]
+    aligned = source.copy()
+    total_rotation = np.eye(3)
+    previous = np.inf
+    for iteration in range(int(max_iterations)):
+        projected, distances, _, _ = index.query(aligned[sample_indices])
+        cutoff = float(np.quantile(distances, trim_fraction))
+        keep = distances <= cutoff
+        if np.count_nonzero(keep) < 3:
+            raise ValueError("Surface ICP found too few inlier correspondences.")
+        rotation, translation = _rigid_fit(aligned[sample_indices][keep], projected[keep])
+        aligned = aligned @ rotation.T + translation
+        total_rotation = rotation @ total_rotation
+        updated, updated_distances, _, _ = index.query(aligned[sample_indices])
+        updated_cutoff = float(np.quantile(updated_distances, trim_fraction))
+        residual = float(np.mean(updated_distances[updated_distances <= updated_cutoff]))
+        if iteration >= 3 and abs(previous - residual) <= max(1e-8, abs(previous) * 1e-4):
+            break
+        previous = residual
+    _, full_distances, _, _ = index.query(aligned)
+    cutoff = float(np.quantile(full_distances, trim_fraction))
+    residual = float(np.mean(full_distances[full_distances <= cutoff]))
+    return aligned, total_rotation, residual

@@ -24,8 +24,8 @@ from spectral_engine import (
 from surface_correspondence import TriangleSurfaceIndex
 
 
-_DEFAULT_CENTERS = (0.12, 0.30, 0.50, 0.70, 0.88)
-_DEFAULT_WIDTHS = (0.16, 0.19, 0.21, 0.19, 0.16)
+_DEFAULT_CENTERS = tuple(float(x) for x in np.linspace(0.08, 0.92, 16))
+_DEFAULT_WIDTHS = tuple(0.12 for _ in _DEFAULT_CENTERS)
 
 
 def _area_weighted_centroid(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
@@ -132,7 +132,8 @@ def generate_intrinsic_field(
         field += coefficient * np.exp(-0.5 * z * z)
 
     mass = compute_vertex_mass(vertices, faces)
-    field -= float(np.sum(mass * field) / np.sum(mass))
+    weighted_mean = float(np.sum(mass * field) / np.sum(mass))
+    field -= weighted_mean
     peak = float(np.max(np.abs(field)))
     if peak <= np.finfo(float).tiny:
         raise RuntimeError("The intrinsic field has no usable variation.")
@@ -143,7 +144,7 @@ def generate_intrinsic_field(
         "centers": centers.copy(),
         "widths": widths.copy(),
         "coefficients": coefficients.copy(),
-        "field_mean_before_normalization": float(np.sum(mass * field) / np.sum(mass)),
+        "field_mean_before_normalization": weighted_mean,
     }
 
 

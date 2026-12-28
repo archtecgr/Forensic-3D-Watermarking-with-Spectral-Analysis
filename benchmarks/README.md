@@ -94,7 +94,7 @@ tessellations, barycentric point-to-triangle projection, bidirectional
 reference/candidate coverage checks, and confidence-weighted extraction.
 
 For performance, ordinary meshes use the radius-bounded exact triangle query.
-Large or highly fragmented meshes use a 64-nearest-triangle-centroid local
+Large or highly fragmented meshes use a 16-nearest-triangle-centroid local
 candidate search; the returned audit result marks
 `correspondence_approximate=True` in this case. This local candidate search is
 not a global exact-nearest guarantee. Results must be interpreted alongside

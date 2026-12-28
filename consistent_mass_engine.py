@@ -78,6 +78,58 @@ def _positive(values, vectors, count):
     return values[ids],vectors[:,ids]
 
 
+def _deterministic_start_vector(size):
+    """Return a fixed, non-zero ARPACK start vector for reproducible solves."""
+    rng = np.random.default_rng(0x5EED + int(size))
+    vector = rng.standard_normal(int(size))
+    return vector / np.linalg.norm(vector)
+
+
+def _canonicalize_eigenspaces(vectors, eigenvalues, mass, relative_tolerance=1e-10):
+    """Choose a deterministic M-orthonormal basis, including repeated modes.
+
+    Repeated eigenvalues permit arbitrary rotations within their eigenspace.
+    A pivoted Gram-Schmidt procedure on rows of M@U fixes that rotation using
+    vertex order and an explicit tie rule, independent of the solver basis.
+    """
+    vectors = np.asarray(vectors, dtype=np.float64).copy()
+    eigenvalues = np.asarray(eigenvalues, dtype=np.float64)
+    projected = np.asarray(mass @ vectors)
+    start = 0
+    while start < vectors.shape[1]:
+        stop = start + 1
+        scale = max(abs(float(eigenvalues[start])), np.finfo(float).tiny)
+        while stop < vectors.shape[1] and abs(float(eigenvalues[stop] - eigenvalues[start])) <= relative_tolerance * scale:
+            stop += 1
+        block = vectors[:, start:stop]
+        width = stop - start
+        if width == 1:
+            column = block[:, 0]
+            magnitude = float(np.max(np.abs(column)))
+            significant = np.flatnonzero(np.abs(column) > magnitude * 1e-10)
+            pivot = int(significant[0]) if len(significant) else int(np.argmax(np.abs(column)))
+            if column[pivot] < 0.0:
+                block[:, 0] *= -1.0
+            vectors[:, start:stop] = block
+            start = stop
+            continue
+        residual = projected[:, start:stop].copy()
+        coefficient_basis = []
+        for _ in range(width):
+            norms = np.linalg.norm(residual, axis=1)
+            maximum = float(np.max(norms))
+            if maximum <= np.finfo(float).tiny:
+                raise RuntimeError("Could not construct a deterministic basis for a repeated eigenspace.")
+            candidates = np.flatnonzero(norms >= maximum * (1.0 - 1e-8))
+            pivot_row = int(candidates[0])
+            coefficient = residual[pivot_row] / norms[pivot_row]
+            coefficient_basis.append(coefficient)
+            residual -= np.outer(residual @ coefficient, coefficient)
+        vectors[:, start:stop] = block @ np.column_stack(coefficient_basis)
+        start = stop
+    return vectors
+
+
 def compute_consistent_spectral_basis(vertices, faces, k=10,
                                       dense_limit=96, tolerance=1e-8):
     """Return k low modes U and compact mass projection M@U.
@@ -99,7 +151,8 @@ def compute_consistent_spectral_basis(vertices, faces, k=10,
         edge=_edge_length(v,local_faces)
         sigma=-1e-9/max(edge*edge,np.finfo(float).tiny)
         return eigsh(A,k=min(n-1,count+1),M=B,sigma=sigma,
-                     which="LM",tol=tolerance,maxiter=max(3000,n*8))
+                     which="LM",tol=tolerance,maxiter=max(3000,n*8),
+                     v0=_deterministic_start_vector(n))
 
     if ncomp==1:
         if len(v)<=dense_limit:
@@ -110,7 +163,8 @@ def compute_consistent_spectral_basis(vertices, faces, k=10,
             try:
                 values,vectors=eigsh(K,k=min(len(v)-1,k+1),M=M,sigma=sigma,
                                      which="LM",tol=tolerance,
-                                     maxiter=max(5000,len(v)*8))
+                                     maxiter=max(5000,len(v)*8),
+                                     v0=_deterministic_start_vector(len(v)))
             except ArpackNoConvergence as exc:
                 if exc.eigenvalues is None or len(exc.eigenvalues)<k+1:
                     raise RuntimeError("Consistent-mass eigensolve did not converge.") from exc
@@ -120,6 +174,7 @@ def compute_consistent_spectral_basis(vertices, faces, k=10,
             raise RuntimeError(f"Only {len(values)} positive consistent-mass modes found.")
         for j in range(k):
             vectors[:,j]/=np.sqrt(float(vectors[:,j]@(M@vectors[:,j])))
+        vectors=_canonicalize_eigenspaces(vectors,values,M)
         return values,vectors,np.asarray(M@vectors)
 
     # Group vertices and faces once rather than scanning/allocating the full
@@ -182,4 +237,5 @@ def compute_consistent_spectral_basis(vertices, faces, k=10,
     eigenvectors=np.zeros((len(v),k),dtype=np.float64)
     for j,(_,ids,phi) in enumerate(candidates[:k]):
         eigenvectors[ids,j]=phi
+    eigenvectors=_canonicalize_eigenspaces(eigenvectors,eigenvalues,M)
     return eigenvalues,eigenvectors,np.asarray(M@eigenvectors)

@@ -15,7 +15,7 @@ watermark signals in triangulated 3D meshes.
 - Spectral watermark embedding using a cotangent FEM Laplace--Beltrami
   generalized eigenproblem.
 - Password-protected, authenticated .dna.npz keyfiles using AES-256-GCM.
-- Rigid ICP alignment and nearest-neighbour correspondence for audit support.
+- Rigid ICP alignment, nearest-vertex correspondence, and an experimental triangle-surface correspondence mode.
 - PyQt5 desktop interface.
 
 The importer/exporter is geometry-only: OBJ materials, UV coordinates, normals,
@@ -71,11 +71,21 @@ positive and negative control sets, measure false-accept and false-reject
 rates, and select a threshold from a documented ROC/DET analysis. A
 non-match or inconclusive result does not prove that a model is unrelated.
 
-Current nearest-neighbour transfer is intended for topology-preserving exports
-and modest geometric changes. Heavy decimation, remeshing, subdivision,
-non-uniform scaling, smoothing, or noise can make correspondence unreliable.
-The application should report uncertainty rather than claim robustness where
-it has not been measured.
+The default nearest-vertex audit path is intended for topology-preserving
+exports and modest geometric changes. An opt-in experimental surface path is
+available through `run_audit(..., correspondence_method="surface")`. It uses
+area-weighted normalization, triangle-surface ICP, barycentric point-to-triangle
+projection, bidirectional overlap checks, and confidence-weighted spectral
+projection. For ordinary meshes it uses a radius-bounded exact triangle search;
+for large or highly fragmented meshes it uses a 64-nearest-triangle-centroid
+local search for scalability. The result exposes
+`correspondence_approximate` when this latter mode is used.
+
+The surface path improved subdivision and scanner-noise behavior in the current
+engineering pilot, but decimation and smoothing still damaged the watermark
+signal, while cropping could prevent reliable registration. It is experimental:
+do not interpret its results as validated forensic reliability. The GUI and
+default API remain on the vertex/lumped-mass path.
 
 ## Security and keyfile compatibility
 

@@ -1,6 +1,6 @@
 """End-to-end engineering pilot for user-supplied OBJ meshes.
 
-This script embeds fresh benchmark-only watermarks, creates authenticated v2
+This script embeds fresh benchmark-only watermarks, creates authenticated v2/v3
 keyfiles, and evaluates the complete run_audit path. It is not an archaeological
 provenance validation study. Keep the original source meshes unchanged.
 """
@@ -79,17 +79,21 @@ def main():
                         help="Temporary benchmark keyfile password (8+ characters)")
     parser.add_argument("--threshold", type=float, default=CORRELATION_THRESHOLD)
     parser.add_argument("--coefficients", type=int, default=10)
+    parser.add_argument("--mass-scheme", choices=("lumped", "consistent"), default="lumped")
     parser.add_argument("--safety-divisor", type=float, default=1000.0)
     parser.add_argument("--seed", type=int, default=20261228)
     parser.add_argument("--objects", default="all",
                         help="Comma-separated object IDs, or 'all'")
     parser.add_argument("--noise-multipliers", default="0.5,1.0,2.0")
+    parser.add_argument("--noise-repeats", type=int, default=1)
     parser.add_argument("--icp-reorder-objects", default="",
                         help="Optional comma-separated IDs for vertex-order ICP probes")
     parser.add_argument("--embed-only", action="store_true",
                         help="Create owner/wrong-payload keyfiles without running audits")
     args = parser.parse_args()
 
+    if args.noise_repeats < 1:
+        parser.error("--noise-repeats must be at least 1")
     input_dir = Path(args.input_dir)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -116,6 +120,7 @@ def main():
                 vertices, faces, secret,
                 num_coefficients=args.coefficients,
                 safety_divisor=args.safety_divisor,
+                mass_scheme=args.mass_scheme,
             )
             spectral_seconds = time.perf_counter() - spectral_started
 
@@ -133,6 +138,8 @@ def main():
                 "vertices": len(vertices),
                 "faces": len(faces),
                 "coefficients": args.coefficients,
+                "mass_scheme": args.mass_scheme,
+                "keyfile_format_version": 3 if args.mass_scheme == "consistent" else 2,
                 "spectral_seconds": spectral_seconds,
                 "source_sha256": hashlib.sha256(mesh_path.read_bytes()).hexdigest(),
             }
@@ -150,12 +157,14 @@ def main():
                     variants.append(("vertex_reordered", "positive",
                                      marked[permutation], inverse[faces], owner_keyfile))
                 for multiplier in noise_levels:
-                    noisy = marked + rng.normal(
-                        0.0, multiplier * metadata["displacement_scale"], marked.shape
-                    )
                     label = "stress" if multiplier > 1.0 else "positive"
-                    variants.append((f"noise_{multiplier:g}x", label,
-                                     noisy, faces, owner_keyfile))
+                    for repeat_index in range(args.noise_repeats):
+                        noisy = marked + rng.normal(
+                            0.0, multiplier * metadata["displacement_scale"], marked.shape
+                        )
+                        suffix = "" if repeat_index == 0 else f"_repeat_{repeat_index + 1:02d}"
+                        variants.append((f"noise_{multiplier:g}x{suffix}", label,
+                                         noisy, faces, owner_keyfile))
                 variants.append(("wrong_key", "negative", marked, faces, wrong_keyfile))
 
                 for name, label, mesh_vertices, mesh_faces, keyfile in variants:
@@ -193,7 +202,10 @@ def main():
             "independence, and source provenance of the input meshes are unverified."
         ),
         "threshold": args.threshold,
+        "mass_scheme": args.mass_scheme,
+        "keyfile_format_version": 3 if args.mass_scheme == "consistent" else 2,
         "seed": args.seed,
+        "noise_repeats_per_amplitude": args.noise_repeats,
         "objects_attempted": len(files),
         "objects_embedded": sum("error" not in item for item in object_records),
         "object_errors": [item for item in object_records if "error" in item],

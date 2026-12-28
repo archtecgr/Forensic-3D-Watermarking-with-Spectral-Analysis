@@ -1,0 +1,16 @@
+experiment,object,parameters,verdict,correlation,icp_residual,reference_coverage,candidate_coverage,search_mode,trials,false_rejects,median_correlation,min_correlation,max_correlation
+topology,Object03,exact_marked,WATERMARK MATCH,0.999070,0.000006,1.0,1.0,exact,1,0,,,,
+topology,Object03,decimation_25pct,NO MATCH,-0.433246,0.000625,1.0,1.0,exact,1,1,,,,
+topology,Object03,decimation_50pct,NO MATCH,-0.544760,0.001018,1.0,1.0,16-centroid,1,1,,,,
+topology,Object03,decimation_70pct,NO MATCH,-0.554717,0.001649,1.0,1.0,16-centroid,1,1,,,,
+topology,Object03,linear_subdivision,MATCH,0.884115,0.000006,1.0,1.0,16-centroid,1,0,,,,
+geometry,Object03,taubin_smoothing_5,NO MATCH,0.281002,0.001089,1.0,1.0,exact,1,1,,,,
+geometry,Object03,taubin_smoothing_20,NO MATCH,-0.101730,0.000794,1.0,1.0,exact,1,1,,,,
+partial_overlap,Object03,halfspace_crop,INCONCLUSIVE,,0.117662,0.0,0.0,not_scored,1,,,,,
+scanner_noise,Object03,sigma_0.001_mean_edge,,,,,,exact,20,0,0.990608,0.981358,0.998154
+scanner_noise,Object03,sigma_0.002_mean_edge,,,,,,exact,20,0,0.983817,0.963024,0.989840
+scanner_noise,Object03,sigma_0.005_mean_edge,,,,,,exact,20,0,0.881284,0.724710,0.967747
+scanner_noise,Object03,sigma_0.010_mean_edge,,,,,,exact,20,14,0.616774,0.256903,0.891474
+fragmented_icp,Object07,vertex_permutation,WATERMARK MATCH,0.998998,0.00000004,1.0,1.0,16-centroid,1,0,,,,
+fragmented_icp,Object08,vertex_permutation,WATERMARK MATCH,0.998954,0.00000007,1.0,1.0,16-centroid,1,0,,,,
+fragmented_icp,Object11,vertex_permutation,WATERMARK MATCH,0.999574,0.00000015,1.0,1.0,16-centroid,1,0,,,,

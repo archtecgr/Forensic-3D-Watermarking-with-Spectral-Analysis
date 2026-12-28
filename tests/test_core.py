@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from spectral_engine import build_cotangent_laplacian, compute_spectral_basis, embed_watermark
+from spectral_engine import build_cotangent_laplacian, compute_spectral_basis, compute_vertex_mass, embed_watermark
 from dna_keyfile import save_dna_keyfile, load_dna_keyfile
 from mesh_io import _load_obj, _deduplicate_stl_vertices, save_mesh
 from forensic_audit import run_audit
@@ -152,3 +152,36 @@ def test_icp_pca_initialization_recovers_rigidly_transformed_ellipsoid():
     aligned, _, error = icp_align(vertices, target)
     assert aligned.shape == vertices.shape
     assert error < 1e-4
+
+
+def test_disconnected_spectral_basis_is_mass_orthonormal(tetrahedron):
+    vertices, faces = tetrahedron
+    disconnected_vertices = np.vstack((vertices, vertices + np.array([5.0, 0.0, 0.0])))
+    disconnected_faces = np.vstack((faces, faces + 4))
+    values, basis = compute_spectral_basis(disconnected_vertices, disconnected_faces, k=3)
+    mass = compute_vertex_mass(disconnected_vertices, disconnected_faces)
+    assert values.shape == (3,)
+    assert basis.shape == (8, 3)
+    assert np.all(values > 0)
+    assert np.allclose(basis.T @ (mass[:, None] * basis), np.eye(3), atol=1e-7)
+
+
+def test_audit_uses_indexed_correspondence_for_coincident_components(tmp_path, tetrahedron):
+    vertices, faces = tetrahedron
+    duplicated_vertices = np.vstack((vertices, vertices))
+    duplicated_faces = np.vstack((faces, faces + 4))
+    marked, metadata = embed_watermark(
+        duplicated_vertices, duplicated_faces, "duplicate-component-key", 2, 1000
+    )
+    keyfile = tmp_path / "duplicate-components.dna.npz"
+    marked_path = tmp_path / "duplicate-components-marked.obj"
+    plain_path = tmp_path / "duplicate-components-plain.obj"
+    save_dna_keyfile(str(keyfile), metadata, "a-strong-password")
+    save_mesh(str(marked_path), marked, duplicated_faces)
+    save_mesh(str(plain_path), duplicated_vertices, duplicated_faces)
+
+    positive = run_audit(str(marked_path), str(keyfile), "a-strong-password")
+    negative = run_audit(str(plain_path), str(keyfile), "a-strong-password")
+    assert positive.verdict == "WATERMARK MATCH", positive.details
+    assert positive.correlation > 0.90
+    assert negative.verdict == "NO MATCH", negative.details

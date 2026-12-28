@@ -5,29 +5,39 @@ Run from the repository root:
     pip install -r requirements-dev.txt
     python benchmarks/run_benchmark.py --out benchmark-results
 
-The script performs the following controlled experiments:
+The benchmark covers three controlled mesh families:
 
-- Positive controls: an unchanged watermarked sphere, rigid rotation +
-  translation + uniform scale, and several levels of additive Gaussian noise.
-- Negative controls: the unwatermarked source, independently keyed payloads
-  embedded in the same source geometry, and a different synthetic object.
-- Sampling stress probe: a lower-resolution sphere representing a changed
-  vertex sampling. It is not counted as a positive control.
-- Null-score simulation: independent random coefficient vectors compared with
-  the owner's payload, with a Wilson 95% interval for the observed tail rate.
+- Ellipsoid with distinct principal axes.
+- Irregular, radially perturbed closed surface.
+- Elliptic torus.
 
-It writes `benchmark-results.json` and `benchmark-cases.csv`. GitHub Actions
-runs a fixed-seed version after the unit-test matrix and uploads both files as
-the `synthetic-forensic-benchmark` artifact.
+For each family it tests exact watermark recovery, rigid rotation + translation
++ uniform scale, Gaussian noise at 0.1x, 0.25x, 0.5x and 1x the maximum watermark
+displacement, and a 2x-noise stress condition. Negative controls include the
+unwatermarked source, independently keyed payloads embedded in the same source
+geometry, and a different object family. A lower-resolution sampling probe is
+reported separately as a stress case.
 
-## Interpretation
+The default command runs 100 wrong-key controls per family and 10,000 random
+coefficient-vector null trials per family. Reports include overall and
+per-family ROC AUC, false-accept and false-reject rates, Wilson 95% intervals,
+and an exploratory Youden threshold. The threshold is not automatically
+changed by the benchmark.
 
-This is an engineering smoke benchmark on synthetic geometry. It can expose
-software defects and characterize behavior under controlled transformations.
-It cannot establish archaeological reliability, performance on real scans,
-robustness to adversarial watermark removal, legal provenance, or courtroom
-admissibility. In particular, random-vector null simulations are not a
-replacement for independent negative mesh specimens.
+Outputs are written to `benchmark-results.json` and `benchmark-cases.csv`.
+GitHub Actions runs the fixed-seed benchmark on branch pushes after the
+Python-version test matrix and uploads the files as the
+`synthetic-forensic-benchmark` artifact. Pull-request runs execute the unit
+tests; the benchmark runs once on the corresponding branch push.
+
+## Interpretation and limitations
+
+This is an engineering benchmark on synthetic geometry. It can expose code
+defects and characterize behavior under controlled transformations. It cannot
+establish archaeological reliability, performance on real scans, robustness to
+adversarial watermark removal, legal provenance, or courtroom admissibility.
+The random-vector null simulation is not a substitute for independent negative
+mesh specimens, and synthetic shapes are not independent archaeological objects.
 
 Before making forensic claims, collect a representative and independently
 curated dataset of archaeological and non-archaeological meshes; separate

@@ -47,3 +47,34 @@ ROC/DET curves, false-accept and false-reject rates with confidence intervals
 for each material, scanner, mesh density, and processing condition. Threshold
 selection must use development data only, then be frozen before held-out
 evaluation.
+
+## Topology-change robustness pilot
+
+Install the development dependencies (including trimesh and scikit-image), then
+run the real-mesh pilot from the repository root:
+
+    python benchmarks/run_topology_robustness.py --input-dir /path/to/obj-set --out topology-results --password "temporary-benchmark-password"
+
+By default the runner applies vertex-cluster decimation at 25%, 50%, and 70%
+target reductions; linear subdivision; voxel surface reconstruction; Taubin
+smoothing; a half-space crop; scanner-like Gaussian noise; and v3 full-audit
+vertex-order ICP checks on fragmented Objects 07, 08, and 11. Use
+`--objects 3` and `--fragmented-icp-objects ""` to restrict the run to the
+primary topology test mesh, or specify comma-separated object IDs. It refuses
+any threshold other than exactly 0.70. Consistent-mass embedding remains
+opt-in and the runner creates v3 keyfiles for its experiments.
+
+The completed pilot report and case-level CSV are
+[topology-robustness-pilot-2026-12-28.md](topology-robustness-pilot-2026-12-28.md)
+and [topology-robustness-pilot-2026-12-28.csv](topology-robustness-pilot-2026-12-28.csv).
+The pilot found failures under decimation and smoothing, and inconclusive
+registration under subdivision, voxel remeshing, and cropping. Scanner-noise
+tolerance was narrow in the tested Object 03 setup. Large fragmented-mesh v3
+vertex-order ICP checks passed, but those preserve topology and do not establish
+remeshing robustness. The 70% decimation case and broader held-out repeats
+remain outstanding.
+
+These are engineering observations on user-supplied meshes, not independent
+archaeological specimen validation. Keep threshold 0.70 frozen and the
+consistent-mass path opt-in until a pre-registered held-out evaluation supports
+a change.

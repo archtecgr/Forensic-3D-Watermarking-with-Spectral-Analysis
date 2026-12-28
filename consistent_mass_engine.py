@@ -102,15 +102,19 @@ def compute_consistent_spectral_basis(vertices, faces, k=10,
                      which="LM",tol=tolerance,maxiter=max(3000,n*8))
 
     if ncomp==1:
-        sigma=-1e-9/max(_edge_length(v,f)**2,np.finfo(float).tiny)
-        try:
-            values,vectors=eigsh(K,k=min(len(v)-1,k+1),M=M,sigma=sigma,
-                                 which="LM",tol=tolerance,
-                                 maxiter=max(5000,len(v)*8))
-        except ArpackNoConvergence as exc:
-            if exc.eigenvalues is None or len(exc.eigenvalues)<k+1:
-                raise RuntimeError("Consistent-mass eigensolve did not converge.") from exc
-            values,vectors=exc.eigenvalues,exc.eigenvectors
+        if len(v)<=dense_limit:
+            values,vectors=eigh(K.toarray(),M.toarray(),
+                                subset_by_index=[0,min(len(v)-1,k)])
+        else:
+            sigma=-1e-9/max(_edge_length(v,f)**2,np.finfo(float).tiny)
+            try:
+                values,vectors=eigsh(K,k=min(len(v)-1,k+1),M=M,sigma=sigma,
+                                     which="LM",tol=tolerance,
+                                     maxiter=max(5000,len(v)*8))
+            except ArpackNoConvergence as exc:
+                if exc.eigenvalues is None or len(exc.eigenvalues)<k+1:
+                    raise RuntimeError("Consistent-mass eigensolve did not converge.") from exc
+                values,vectors=exc.eigenvalues,exc.eigenvectors
         values,vectors=_positive(values,vectors,k)
         if len(values)<k:
             raise RuntimeError(f"Only {len(values)} positive consistent-mass modes found.")

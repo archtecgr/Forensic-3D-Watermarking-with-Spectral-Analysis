@@ -245,3 +245,39 @@ def test_consistent_mass_v3_keyfile_round_trip_and_full_audit(tmp_path):
     assert negative.verdict == "NO MATCH", negative.details
     assert permuted.verdict == "WATERMARK MATCH", permuted.details
     assert permuted.correlation > 0.90
+
+
+def test_repeated_embeddings_use_canonical_spectral_eigenvector_signs():
+    from consistent_mass_engine import compute_consistent_spectral_basis
+
+    vertices, faces = generate_sphere(radius=1.0, segments=16, rings=8)
+    values_a, basis_a, projected_a = compute_consistent_spectral_basis(
+        vertices, faces, k=8
+    )
+    values_b, basis_b, projected_b = compute_consistent_spectral_basis(
+        vertices, faces, k=8
+    )
+
+    assert np.allclose(values_a, values_b, rtol=1e-10, atol=1e-12)
+    assert np.allclose(basis_a, basis_b, rtol=1e-9, atol=1e-10)
+    assert np.allclose(projected_a, projected_b, rtol=1e-9, atol=1e-10)
+
+    marked_a, _ = embed_watermark(
+        vertices, faces, "repeatable-watermark-key", 8, 1000,
+        mass_scheme="consistent",
+    )
+    marked_b, _ = embed_watermark(
+        vertices, faces, "repeatable-watermark-key", 8, 1000,
+        mass_scheme="consistent",
+    )
+    assert np.allclose(marked_a, marked_b, rtol=1e-9, atol=1e-12)
+
+    lumped_a, _ = embed_watermark(
+        vertices, faces, "repeatable-watermark-key", 8, 1000,
+        mass_scheme="lumped",
+    )
+    lumped_b, _ = embed_watermark(
+        vertices, faces, "repeatable-watermark-key", 8, 1000,
+        mass_scheme="lumped",
+    )
+    assert np.allclose(lumped_a, lumped_b, rtol=1e-9, atol=1e-12)

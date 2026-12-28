@@ -137,24 +137,38 @@ class TriangleSurfaceIndex:
         )
 
 
+
 def bidirectional_surface_correspondence(reference_vertices, reference_faces,
                                          candidate_vertices, candidate_faces,
-                                         max_distance=0.04):
-    """Project reference vertices onto candidate triangles and check reverse overlap."""
+                                         max_distance=0.04, approximate_k=64):
+    """Project both directions; adapt search strategy for large fragmented meshes."""
     reference_index = TriangleSurfaceIndex(reference_vertices, reference_faces)
     candidate_index = TriangleSurfaceIndex(candidate_vertices, candidate_faces)
-    ref_points, ref_distances, ref_face_ids, ref_barycentric = candidate_index.query(
-        reference_vertices, max_distance=max_distance
+    approximate = (
+        max(len(reference_vertices), len(candidate_vertices)) > 20000
+        or max(reference_index.max_radius, candidate_index.max_radius) > 0.05
     )
-    _, reverse_distances, _, _ = reference_index.query(
-        candidate_vertices, max_distance=max_distance
-    )
+    if approximate:
+        ref_points, ref_distances, ref_face_ids, ref_barycentric = candidate_index.query_approx(
+            reference_vertices, k=approximate_k
+        )
+        _, reverse_distances, _, _ = reference_index.query_approx(
+            candidate_vertices, k=approximate_k
+        )
+    else:
+        ref_points, ref_distances, ref_face_ids, ref_barycentric = candidate_index.query(
+            reference_vertices, max_distance=max_distance
+        )
+        _, reverse_distances, _, _ = reference_index.query(
+            candidate_vertices, max_distance=max_distance
+        )
     return {
         "projected_reference": ref_points,
         "reference_distances": ref_distances,
         "reference_face_ids": ref_face_ids,
         "reference_barycentric": ref_barycentric,
         "reverse_distances": reverse_distances,
+        "approximate": approximate,
     }
 
 

@@ -1,0 +1,59 @@
+import numpy as np
+import trimesh
+
+from generate_test_mesh import generate_sphere
+from research.topology_resilient.intrinsic_field import (
+    detect_intrinsic_field,
+    embed_intrinsic_field,
+    generate_intrinsic_field,
+)
+
+
+def test_intrinsic_field_is_deterministic_for_same_mesh_and_key():
+    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    first, first_info = generate_intrinsic_field(vertices, faces, "intrinsic-test-key")
+    second, second_info = generate_intrinsic_field(vertices, faces, "intrinsic-test-key")
+    assert np.array_equal(first, second)
+    assert first_info["seed_vertex"] == second_info["seed_vertex"]
+    assert np.all(np.isfinite(first))
+    assert np.isclose(np.max(np.abs(first)), 1.0)
+
+
+def test_intrinsic_field_exact_detection_and_wrong_key_negative():
+    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    marked, metadata = embed_intrinsic_field(vertices, faces, "intrinsic-owner-key")
+    positive = detect_intrinsic_field(marked, faces, metadata, "intrinsic-owner-key")
+    wrong_key = detect_intrinsic_field(marked, faces, metadata, "different-key")
+    unmarked = detect_intrinsic_field(vertices, faces, metadata, "intrinsic-owner-key")
+
+    assert positive["verdict"] == "MATCH", positive
+    assert positive["correlation"] >= 0.70
+    assert wrong_key["verdict"] == "NO MATCH", wrong_key
+    assert wrong_key["correlation"] < 0.70
+    assert unmarked["verdict"] == "NO MATCH", unmarked
+
+
+def test_intrinsic_field_surface_transfer_after_linear_subdivision():
+    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    marked, metadata = embed_intrinsic_field(vertices, faces, "intrinsic-subdivision-key")
+    subdivided_vertices, subdivided_faces = trimesh.remesh.subdivide(marked, faces)
+    result = detect_intrinsic_field(
+        subdivided_vertices, subdivided_faces, metadata, "intrinsic-subdivision-key"
+    )
+    assert result["verdict"] == "MATCH", result
+    assert result["correlation"] >= 0.70
+    assert result["valid_correspondences"] == len(subdivided_vertices)
+
+
+def test_intrinsic_field_rejects_disconnected_meshes_explicitly():
+    vertices = np.array([
+        [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
+        [3.0, 0.0, 0.0], [4.0, 0.0, 0.0], [3.0, 1.0, 0.0],
+    ])
+    faces = np.array([[0, 1, 2], [3, 4, 5]])
+    try:
+        generate_intrinsic_field(vertices, faces, "fragmented-key")
+    except ValueError as exc:
+        assert "one connected component" in str(exc)
+    else:
+        raise AssertionError("Disconnected meshes must be explicitly rejected in v1.")

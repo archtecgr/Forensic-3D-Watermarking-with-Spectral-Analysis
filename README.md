@@ -77,7 +77,7 @@ available through `run_audit(..., correspondence_method="surface")`. It uses
 area-weighted normalization, triangle-surface ICP, barycentric point-to-triangle
 projection, bidirectional overlap checks, and confidence-weighted spectral
 projection. For ordinary meshes it uses a radius-bounded exact triangle search;
-for large or highly fragmented meshes it uses a 64-nearest-triangle-centroid
+for large or highly fragmented meshes it uses a 16-nearest-triangle-centroid
 local search for scalability. The result exposes
 `correspondence_approximate` when this latter mode is used.
 

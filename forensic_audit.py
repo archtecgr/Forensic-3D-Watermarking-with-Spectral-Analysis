@@ -46,11 +46,6 @@ class AuditResult:
         self.correspondence_method = "vertex"
 
 
-@property
-def _unused_property():
-    return None
-
-
 def _surface_weighted_projection(displacement, confidence, keydata):
     """Project confidence-weighted displacement with the keyfile's mass scheme."""
     if keydata.get("mass_projected_basis") is not None:

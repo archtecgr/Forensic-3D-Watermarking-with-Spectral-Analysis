@@ -78,3 +78,31 @@ These are engineering observations on user-supplied meshes, not independent
 archaeological specimen validation. Keep threshold 0.70 frozen and the
 consistent-mass path opt-in until a pre-registered held-out evaluation supports
 a change.
+
+
+## Comparing vertex and triangle-surface correspondence
+
+The topology runner can evaluate both audit methods on the same transformed
+candidate, using the same v3 keyfile and frozen 0.70 threshold:
+
+    python benchmarks/run_topology_robustness.py --input-dir /path/to/obj-set --out topology-results --password "temporary-benchmark-password" --methods vertex,surface
+
+Use `--methods surface` to run only the experimental triangle-surface path.
+The surface path uses area-weighted normalization so linear subdivision does
+not change the normalization frame, triangle-surface ICP for different
+tessellations, barycentric point-to-triangle projection, bidirectional
+reference/candidate coverage checks, and confidence-weighted extraction.
+
+For performance, ordinary meshes use the radius-bounded exact triangle query.
+Large or highly fragmented meshes use a 64-nearest-triangle-centroid local
+candidate search; the returned audit result marks
+`correspondence_approximate=True` in this case. This local candidate search is
+not a global exact-nearest guarantee. Results must be interpreted alongside
+the coverage gates and the explicit approximate-search flag.
+
+The pilot report
+[surface-correspondence-milestone-2026-12-28.md](surface-correspondence-milestone-2026-12-28.md)
+records the current Object 03 results and the larger fragmented-mesh v3
+permutation checks. The new path passes the subdivision probe and improves
+single-seed scanner-like noise tolerance in this mesh, but does not recover the
+signal after the tested decimation or smoothing. Cropping remains inconclusive.

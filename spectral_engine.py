@@ -245,13 +245,22 @@ def generate_watermark_payload(secret_key: str, num_coefficients: int) -> np.nda
     return payload / norm
 
 
-def embed_watermark(vertices, faces, secret_key, num_coefficients=10, safety_divisor=1000.0):
+def embed_watermark(vertices, faces, secret_key, num_coefficients=10, safety_divisor=1000.0, mass_scheme="lumped"):
     vertices, faces = _validate_mesh(vertices, faces)
     if safety_divisor < 1:
         raise ValueError("safety_divisor must be at least 1.")
     avg_edge = compute_average_edge_length(vertices, faces)
     displacement_scale = avg_edge / float(safety_divisor)
-    eigenvalues, eigenvectors = compute_spectral_basis(vertices, faces, k=num_coefficients)
+    if mass_scheme == "lumped":
+        eigenvalues, eigenvectors = compute_spectral_basis(vertices, faces, k=num_coefficients)
+        mass_projected_basis = None
+    elif mass_scheme == "consistent":
+        from consistent_mass_engine import compute_consistent_spectral_basis
+        eigenvalues, eigenvectors, mass_projected_basis = compute_consistent_spectral_basis(
+            vertices, faces, k=num_coefficients
+        )
+    else:
+        raise ValueError("mass_scheme must be 'lumped' or 'consistent'.")
     payload = generate_watermark_payload(secret_key, eigenvectors.shape[1])
     normals = compute_vertex_normals(vertices, faces)
     magnitudes = eigenvectors @ payload
@@ -269,6 +278,8 @@ def embed_watermark(vertices, faces, secret_key, num_coefficients=10, safety_div
         "eigenvalues": eigenvalues,
         "eigenvectors": eigenvectors,
         "vertex_mass": compute_vertex_mass(vertices, faces),
+        "mass_scheme": mass_scheme,
+        "mass_projected_basis": mass_projected_basis,
         "payload": payload,
         "original_vertices": vertices.copy(),
         "faces": faces.copy(),
@@ -284,13 +295,20 @@ def extract_spectral_signature(vertices: np.ndarray, faces: np.ndarray, k: int =
 
 def extract_watermark_payload(suspect_vertices, baseline_vertices, baseline_faces, eigenvectors,
                               vertex_mass=None, coordinate_scale=1.0,
-                              displacement_scale=1.0, payload=None):
-    """Recover FEM coefficients with the matching lumped-mass inner product."""
+                              displacement_scale=1.0, payload=None,
+                              mass_projected_basis=None):
+    """Recover FEM coefficients using the mass convention stored in the keyfile."""
     normals = compute_vertex_normals(baseline_vertices, baseline_faces)
     diff = np.asarray(suspect_vertices) - np.asarray(baseline_vertices)
     displacement = np.sum(diff * normals, axis=1)
-    mass = compute_vertex_mass(baseline_vertices, baseline_faces) if vertex_mass is None else np.asarray(vertex_mass)
-    projection = np.asarray(eigenvectors).T @ (mass * displacement)
+    if mass_projected_basis is not None:
+        projected_basis = np.asarray(mass_projected_basis, dtype=np.float64)
+        if projected_basis.shape != np.asarray(eigenvectors).shape:
+            raise ValueError("Mass-projected basis has inconsistent dimensions.")
+        projection = projected_basis.T @ displacement
+    else:
+        mass = compute_vertex_mass(baseline_vertices, baseline_faces) if vertex_mass is None else np.asarray(vertex_mass)
+        projection = np.asarray(eigenvectors).T @ (mass * displacement)
     if payload is None:
         return projection
     max_magnitude = float(np.max(np.abs(np.asarray(eigenvectors) @ np.asarray(payload))))

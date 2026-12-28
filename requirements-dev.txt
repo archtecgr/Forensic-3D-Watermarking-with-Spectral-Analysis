@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8.0.0
+trimesh>=4.0.0
+scikit-image>=0.22.0

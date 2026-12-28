@@ -1,0 +1,7 @@
+object,vertices,faces,boundary_edges,components,modes,exact,unwatermarked,rigid_transform_recovered,noise_0.1x,noise_0.25x,noise_0.5x,noise_1x,noise_2x,wrong_key,threshold,notes
+01,101274,202556,0,1,20,1.0000,0.0000,1.0000,0.99999,0.99992,0.99984,0.99919,0.99615,-0.13133,0.70,completed signal-level pilot
+02,45097,90193,3,1,20,1.0000,0.0000,1.0000,0.99999,0.99992,0.99965,0.99913,0.99508,-0.00270,0.70,completed signal-level pilot
+03,19307,38638,0,1,20,1.0000,0.0000,1.0000,0.99996,0.99956,0.99834,0.99457,0.98382,-0.03090,0.70,completed signal-level pilot
+04,83867,167734,0,1,20,1.0000,0.0000,1.0000,0.99998,0.99993,0.99974,0.99933,0.99524,-0.41083,0.70,completed signal-level pilot
+05,19683,39366,0,1,20,1.0000,0.0000,1.0000,0.99995,0.99981,0.99850,0.99609,0.99134,-0.19249,0.70,completed signal-level pilot
+06,43467,76647,9925,234,10,1.0000,0.0000,1.0000,0.99871,0.93859,0.99042,0.67488,-0.17386,0.11943,0.70,completed with 10 modes; 1x-noise false reject; highly fragmented topology

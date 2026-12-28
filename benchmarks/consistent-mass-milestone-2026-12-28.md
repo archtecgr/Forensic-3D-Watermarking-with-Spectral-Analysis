@@ -73,7 +73,7 @@ Across all 22 negative controls there were no false accepts; the 95% Wilson uppe
 
 The optimized consistent-mass basis computation completed for all 11 supplied meshes. Measured embedding/spectral times ranged from approximately 0.6 to 8.6 seconds per mesh in this runtime. Objects 06–08 and 11, which contain hundreds of connected components, no longer exhibit the earlier multi-minute Object 08 timeout.
 
-A unit-level end-to-end test also passed with randomly permuted vertex order using the consistent-mass keyfile path. Large real-mesh ICP permutation tests with the consistent-mass path are still outstanding.
+A unit-level end-to-end test and one real-mesh full-audit test passed with randomly permuted vertex order using the consistent-mass keyfile path. The real-mesh Object 03 probe (19,307 vertices) returned WATERMARK MATCH at correlation 0.99908, ICP residual 5.80e-6, p95 correspondence distance 2.22e-5, and 100% unique coverage in 17.1 seconds. Larger fragmented-mesh ICP permutation tests with the consistent-mass path are still outstanding.
 
 ## Validation and limitations
 

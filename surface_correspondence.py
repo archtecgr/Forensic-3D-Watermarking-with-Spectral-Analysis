@@ -214,7 +214,7 @@ def surface_icp_refine(aligned_source, target_vertices, target_faces,
         updated, updated_distances, _, _ = index.query_approx(aligned[sample_indices])
         updated_cutoff = float(np.quantile(updated_distances, trim_fraction))
         residual = float(np.mean(updated_distances[updated_distances <= updated_cutoff]))
-        if residual < 1e-4:
+        if residual < 1e-4 or residual > 0.05:
             break
         if iteration >= 3 and abs(previous - residual) <= max(1e-8, abs(previous) * 1e-4):
             break
@@ -312,12 +312,9 @@ def surface_icp_candidates(source_vertices, source_faces, target_vertices, targe
             )
             candidate = (refined, delta @ rotation, residual)
             candidates.append(candidate)
-            # If the identity/first viable hypothesis already fits to sub-0.1%
-            # of normalized scale, extra sign hypotheses add cost but little
-            # geometric information. Non-symmetric shapes have a stable frame;
-            # exact keyed scoring still happens after exact surface projection.
-            if residual < 1e-3:
-                break
+            # Retain all viable PCA sign hypotheses so keyed scoring can
+            # disambiguate geometrically equivalent orientations. Bad fits are
+            # cheaply rejected by the per-hypothesis residual gate in refinement.
         except (ValueError, np.linalg.LinAlgError, RuntimeError):
             continue
     if not candidates:

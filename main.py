@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import (
     QPushButton, QLabel, QLineEdit, QFileDialog, QTextEdit, QTabWidget,
     QGroupBox, QGridLayout, QSpinBox, QDoubleSpinBox, QFrame, QSizePolicy,
     QPlainTextEdit, QHeaderView, QTreeWidget, QTreeWidgetItem, QSplitter,
-    QComboBox, QCheckBox, QStatusBar, QProgressBar, QScrollArea
+    QComboBox, QCheckBox, QStatusBar, QProgressBar, QScrollArea, QMessageBox
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer
 from PyQt5.QtGui import QFont, QColor, QPalette, QDragEnterEvent, QDropEvent, QIcon
@@ -74,7 +74,7 @@ class ProtectWorker(QThread):
             self.log_signal.emit(f"[DEBUG] displacement_scale = {metadata['displacement_scale']:.2e}")
             self.log_signal.emit(f"[DEBUG] displacement / edge ratio = 1/{self.safety_divisor:.0f}")
             self.log_signal.emit(f"[DEBUG] eigenvalues = {metadata['eigenvalues'].tolist()}")
-            self.log_signal.emit(f"[DEBUG] payload = {metadata['payload'].tolist()}")
+            self.log_signal.emit("[DEBUG] payload = [redacted]")
 
             self.log_signal.emit(f"[INFO] Saving watermarked mesh → {Path(self.output_path).name}")
             save_mesh(self.output_path, watermarked_verts, faces)
@@ -159,7 +159,7 @@ class InfoWorker(QThread):
             self.log_signal.emit(f"[DEBUG] original_vertices.shape = {keydata['original_vertices'].shape}")
             self.log_signal.emit(f"[DEBUG] faces.shape = {keydata['faces'].shape}")
             self.log_signal.emit(f"[DEBUG] eigenvalues = {keydata['eigenvalues'].tolist()}")
-            self.log_signal.emit(f"[DEBUG] payload = {keydata['payload'].tolist()}")
+            self.log_signal.emit("[DEBUG] payload = [redacted]")
             self.log_signal.emit("[INFO] ── Keyfile Inspection Complete ──")
             self.finished_signal.emit(True, keydata)
         except Exception as e:
@@ -596,8 +596,8 @@ class ProtectTab(QWidget):
         # Safety Divisor
         grid.addWidget(self._make_label("Safety Divisor"), 3, 0)
         self.safety_spin = QDoubleSpinBox()
-        self.safety_spin.setRange(10.0, 1000.0)
-        self.safety_spin.setValue(50.0)
+        self.safety_spin.setRange(100.0, 10000.0)
+        self.safety_spin.setValue(1000.0)
         self.safety_spin.setDecimals(1)
         self._style_spinbox(self.safety_spin)
         grid.addWidget(self.safety_spin, 3, 1)
@@ -685,6 +685,16 @@ class ProtectTab(QWidget):
         suffix = Path(input_path).suffix
         output_path = str(Path(input_path).parent / f"{stem}_watermarked{suffix}")
         keyfile_path = str(Path(input_path).parent / f"{stem}.dna.npz")
+        existing = [p for p in (output_path, keyfile_path) if Path(p).exists()]
+        if existing:
+            names = "\n".join(Path(p).name for p in existing)
+            answer = QMessageBox.question(
+                self, "Overwrite existing files?",
+                "The following output files already exist:\n" + names + "\n\nReplace them?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            if answer != QMessageBox.Yes:
+                return
 
         self.run_protect.emit({
             "input_path": input_path,
@@ -756,9 +766,9 @@ class AuditTab(QWidget):
         grid.addWidget(self._make_label("Match Threshold"), 1, 0)
         self.threshold_spin = QDoubleSpinBox()
         self.threshold_spin.setRange(0.01, 1.0)
-        self.threshold_spin.setValue(0.15)
+        self.threshold_spin.setValue(0.70)
         self.threshold_spin.setDecimals(2)
-        self.threshold_spin.setSuffix(" (15%)")
+        self.threshold_spin.setSuffix(" (70%; validate locally)")
         self._style_spinbox(self.threshold_spin)
         grid.addWidget(self.threshold_spin, 1, 1)
 
@@ -1213,7 +1223,8 @@ class InfoTab(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.worker = None
+        self._workers = set()
+        self._close_when_workers_finish = False
         self._setup_ui()
 
     def _setup_ui(self):
@@ -1426,17 +1437,15 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage("Running — Protect...")
         self.protect_tab.run_btn.setEnabled(False)
 
-        self.worker = ProtectWorker(
+        worker = ProtectWorker(
             params["input_path"], params["output_path"], params["keyfile_path"],
             params["secret_key"], params["password"],
             params["coefficients"], params["safety_divisor"]
         )
-        self.worker.log_signal.connect(self._on_log)
-        self.worker.finished_signal.connect(self._on_protect_done)
-        self.worker.start()
+        worker.finished_signal.connect(self._on_protect_done)
+        self._launch_worker(worker)
 
     def _on_protect_done(self, success: bool, info: str):
-        self.protect_tab.run_btn.setEnabled(True)
         if success:
             self.status_bar.showMessage(f"Done — {Path(info).name} created")
         else:
@@ -1447,16 +1456,14 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage("Running — Audit...")
         self.audit_tab.run_btn.setEnabled(False)
 
-        self.worker = AuditWorker(
+        worker = AuditWorker(
             params["suspect_path"], params["keyfile_path"],
             params["password"], params["threshold"]
         )
-        self.worker.log_signal.connect(self._on_log)
-        self.worker.finished_signal.connect(self._on_audit_done)
-        self.worker.start()
+        worker.finished_signal.connect(self._on_audit_done)
+        self._launch_worker(worker)
 
     def _on_audit_done(self, success: bool, result):
-        self.audit_tab.run_btn.setEnabled(True)
         if success:
             self.audit_tab.show_result(result)
             self.status_bar.showMessage(f"Audit complete — {result.verdict}")
@@ -1468,18 +1475,42 @@ class MainWindow(QMainWindow):
         self.status_bar.showMessage("Running — Inspect...")
         self.info_tab.run_btn.setEnabled(False)
 
-        self.worker = InfoWorker(params["keyfile_path"], params["password"])
-        self.worker.log_signal.connect(self._on_log)
-        self.worker.finished_signal.connect(self._on_info_done)
-        self.worker.start()
+        worker = InfoWorker(params["keyfile_path"], params["password"])
+        worker.finished_signal.connect(self._on_info_done)
+        self._launch_worker(worker)
 
     def _on_info_done(self, success: bool, result):
-        self.info_tab.run_btn.setEnabled(True)
         if success:
             self.info_tab.show_info(result)
             self.status_bar.showMessage("Keyfile inspected successfully")
         else:
             self.status_bar.showMessage("Inspection failed — see log")
+
+    def _launch_worker(self, worker):
+        """Retain QThread instances and serialize operations to prevent lifetime races."""
+        self._workers.add(worker)
+        for button in (self.protect_tab.run_btn, self.audit_tab.run_btn, self.info_tab.run_btn):
+            button.setEnabled(False)
+        worker.log_signal.connect(self._on_log)
+        worker.finished.connect(self._on_worker_thread_finished)
+        worker.start()
+
+    def _on_worker_thread_finished(self):
+        worker = self.sender()
+        self._workers.discard(worker)
+        if not self._workers:
+            for button in (self.protect_tab.run_btn, self.audit_tab.run_btn, self.info_tab.run_btn):
+                button.setEnabled(True)
+            if self._close_when_workers_finish:
+                QTimer.singleShot(0, self.close)
+
+    def closeEvent(self, event):
+        if any(worker.isRunning() for worker in self._workers):
+            self._close_when_workers_finish = True
+            self.status_bar.showMessage("Waiting for the active operation to finish before closing…")
+            event.ignore()
+            return
+        event.accept()
 
     def _on_log(self, message: str):
         self.log_panel.append_log(message)

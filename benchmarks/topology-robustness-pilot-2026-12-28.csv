@@ -1,0 +1,20 @@
+object,transformation,parameters,verdict,correlation,icp_error,correspondence_p95,unique_coverage,seconds,notes
+03,exact_marked,baseline,WATERMARK MATCH,0.995039,0.000009925,0.00002136,1.0,0.26,baseline
+03,vertex_cluster_decimation,approx_25pct_target_reduction,NO MATCH,-0.164910,0.00805056,0.0183444,1.0,14.27,registration passed; watermark not recovered
+03,vertex_cluster_decimation,approx_50pct_target_reduction,NO MATCH,-0.186840,0.01412343,0.0256344,0.999883,12.90,registration passed; watermark not recovered
+03,linear_subdivision,one_subdivision,INCONCLUSIVE,,0.000987,, ,5.66,correspondence quality gate failed
+03,voxel_surface_reconstruction,pitch_3.501015,INCONCLUSIVE,,0.021512,,,20.16,correspondence quality gate failed
+03,taubin_smoothing,5_iterations,NO MATCH,0.306613,0.000977,0.002122,1.0,0.25,signal degraded below threshold
+03,taubin_smoothing,20_iterations,NO MATCH,-0.106141,0.000787,0.001734,1.0,0.32,signal degraded below threshold
+03,plane_crop,retain_one_halfspace,INCONCLUSIVE,,0.129870,,,29.23,shape registration gate failed
+03,scanner_noise,1e-6_mean_edge,MATCH,0.996731,0.000010,,1.0,0.28,one seeded trial
+03,scanner_noise,3e-6_mean_edge,MATCH,0.996732,0.000010,,1.0,0.28,one seeded trial
+03,scanner_noise,1e-5_mean_edge,MATCH,0.996738,0.000010,,1.0,0.32,one seeded trial
+03,scanner_noise,2e-5_mean_edge,MATCH,0.996743,0.000010,,1.0,0.42,one seeded trial
+03,scanner_noise,5e-5_mean_edge,MATCH,0.996754,0.000010,,1.0,0.28,one seeded trial
+03,scanner_noise,1e-4_mean_edge,NO MATCH,0.217151,0.000010,,1.0,0.27,one seeded trial
+03,scanner_noise,5e-4_mean_edge,NO MATCH,0.219981,0.000025,,1.0,0.41,one seeded trial
+03,scanner_noise,1e-3_mean_edge,NO MATCH,0.257637,0.000048,,1.0,0.27,one seeded trial
+07,fragmented_vertex_permutation,permuted_vertex_order_and_faces,WATERMARK MATCH,0.999529,0.0000000127,0.000001583,0.880671,5.12,v3 full audit
+08,fragmented_vertex_permutation,permuted_vertex_order_and_faces,WATERMARK MATCH,0.999493,0.0000000157,0.000003017,0.863271,7.10,v3 full audit
+11,fragmented_vertex_permutation,permuted_vertex_order_and_faces,WATERMARK MATCH,0.999654,0.0000000048,0.000001455,0.846190,5.00,v3 full audit

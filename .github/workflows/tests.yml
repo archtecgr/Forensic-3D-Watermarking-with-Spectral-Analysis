@@ -1,0 +1,51 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements-dev.txt
+      - name: Run test suite with diagnostic report
+        run: |
+          mkdir -p pytest-results
+          set -o pipefail
+          python -m pytest -q --tb=long --junitxml=pytest-results/junit.xml 2>&1 | tee pytest-results/pytest.log
+      - name: Upload test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-diagnostics-python-${{ matrix.python-version }}
+          path: pytest-results/
+          if-no-files-found: ignore
+  synthetic-benchmark:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements-dev.txt
+      - name: Run controlled synthetic benchmark
+        run: python benchmarks/run_benchmark.py --out benchmark-results --wrong-key-trials 100 --null-trials 10000
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-forensic-benchmark
+          path: benchmark-results/
+          if-no-files-found: error

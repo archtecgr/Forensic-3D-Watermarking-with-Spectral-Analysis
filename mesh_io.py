@@ -1,180 +1,200 @@
-"""
-mesh_io.py
-Mesh file I/O — supports OBJ and STL (ASCII & binary).
-"""
+"""Mesh file I/O for triangulated OBJ and STL (ASCII and binary)."""
+from __future__ import annotations
 
-import numpy as np
 import struct
 from pathlib import Path
+import numpy as np
 
 
-def load_mesh(filepath: str) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Load a mesh file. Returns (vertices, faces).
-    Supports: .obj, .stl (ASCII and binary).
-    """
+def _validate_mesh(vertices, faces):
+    vertices = np.asarray(vertices, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) < 3:
+        raise ValueError("Mesh must contain at least three 3D vertices.")
+    if faces.ndim != 2 or faces.shape[1] != 3 or len(faces) < 1:
+        raise ValueError("Mesh must contain triangular faces.")
+    if not np.isfinite(vertices).all():
+        raise ValueError("Mesh contains non-finite vertex coordinates.")
+    if faces.min() < 0 or faces.max() >= len(vertices):
+        raise ValueError("Mesh face index is outside the vertex array.")
+    if np.any((faces[:, 0] == faces[:, 1]) | (faces[:, 1] == faces[:, 2]) | (faces[:, 0] == faces[:, 2])):
+        raise ValueError("Mesh contains faces with repeated vertex indices.")
+    return vertices, faces
+
+
+def load_mesh(filepath: str):
     path = Path(filepath)
     ext = path.suffix.lower()
     if ext == ".obj":
         return _load_obj(path)
-    elif ext == ".stl":
+    if ext == ".stl":
         return _load_stl(path)
-    else:
-        raise ValueError(f"Unsupported file format: {ext}. Use .obj or .stl")
+    raise ValueError(f"Unsupported file format: {ext}. Use .obj or .stl.")
 
 
-def save_mesh(filepath: str, vertices: np.ndarray, faces: np.ndarray) -> None:
-    """Save mesh to file. Format determined by extension."""
+def save_mesh(filepath: str, vertices, faces):
+    vertices, faces = _validate_mesh(vertices, faces)
     path = Path(filepath)
-    ext = path.suffix.lower()
-    if ext == ".obj":
+    if path.suffix.lower() == ".obj":
         _save_obj(path, vertices, faces)
-    elif ext == ".stl":
+    elif path.suffix.lower() == ".stl":
         _save_stl_binary(path, vertices, faces)
     else:
-        raise ValueError(f"Unsupported file format: {ext}. Use .obj or .stl")
+        raise ValueError(f"Unsupported file format: {path.suffix}. Use .obj or .stl.")
 
 
-# ─── OBJ ─────────────────────────────────────────────────────────────────────
+def _load_obj(path: Path):
+    vertices, faces = [], []
+    with path.open("r", encoding="utf-8", errors="replace") as stream:
+        for line_number, raw in enumerate(stream, 1):
+            line = raw.partition("#")[0].strip()
+            if not line:
+                continue
+            fields = line.split()
+            if fields[0] == "v":
+                if len(fields) < 4:
+                    raise ValueError(f"OBJ line {line_number}: vertex requires x, y, z.")
+                vertices.append([float(fields[1]), float(fields[2]), float(fields[3])])
+            elif fields[0] == "f":
+                if len(fields) < 4:
+                    raise ValueError(f"OBJ line {line_number}: face requires at least three vertices.")
+                polygon = []
+                for token in fields[1:]:
+                    raw_index = token.split("/", 1)[0]
+                    if not raw_index:
+                        raise ValueError(f"OBJ line {line_number}: missing vertex index.")
+                    index = int(raw_index)
+                    if index == 0:
+                        raise ValueError(f"OBJ line {line_number}: OBJ indices are never zero.")
+                    resolved = index - 1 if index > 0 else len(vertices) + index
+                    if resolved < 0 or resolved >= len(vertices):
+                        raise ValueError(f"OBJ line {line_number}: vertex index out of range.")
+                    polygon.append(resolved)
+                # Fan triangulation is valid for convex polygons; concave polygons
+                # should be triangulated by a geometry library before importing.
+                for i in range(1, len(polygon) - 1):
+                    faces.append([polygon[0], polygon[i], polygon[i + 1]])
+    return _validate_mesh(vertices, faces)
 
-def _load_obj(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    vertices = []
-    faces = []
-    with open(path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("v "):
-                parts = line.split()
-                vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
-            elif line.startswith("f "):
-                parts = line.split()[1:]
-                # OBJ faces can be "v", "v/vt", "v/vt/vn", "v//vn"
-                face = []
-                for p in parts:
-                    idx = int(p.split("/")[0]) - 1  # 1-indexed
-                    face.append(idx)
-                # Triangulate fan style if polygon
-                for i in range(1, len(face) - 1):
-                    faces.append([face[0], face[i], face[i + 1]])
-    return np.array(vertices, dtype=np.float64), np.array(faces, dtype=np.int64)
 
-
-def _save_obj(path: Path, vertices: np.ndarray, faces: np.ndarray) -> None:
-    with open(path, "w") as f:
-        f.write("# Generated by Forensic 3D Watermarking Suite\n")
-        for v in vertices:
-            f.write(f"v {v[0]:.10f} {v[1]:.10f} {v[2]:.10f}\n")
+def _save_obj(path: Path, vertices, faces):
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write("# Geometry-only export; materials, UVs and normals are not preserved.\n")
+        for vertex in vertices:
+            stream.write(f"v {vertex[0]:.10f} {vertex[1]:.10f} {vertex[2]:.10f}\n")
         for face in faces:
-            f.write(f"f {face[0]+1} {face[1]+1} {face[2]+1}\n")
+            stream.write(f"f {face[0]+1} {face[1]+1} {face[2]+1}\n")
 
 
-# ─── STL ─────────────────────────────────────────────────────────────────────
-
-def _is_binary_stl(path: Path) -> bool:
-    """Heuristic: binary STL has 80-byte header + 4-byte face count."""
+def _is_binary_stl(path: Path):
     size = path.stat().st_size
-    with open(path, "rb") as f:
-        f.seek(80)
-        if size < 84:
-            return False
-        num_faces = struct.unpack("<I", f.read(4))[0]
-        expected_size = 84 + num_faces * 50
-        return size == expected_size
+    if size < 84:
+        return False
+    with path.open("rb") as stream:
+        stream.seek(80)
+        raw = stream.read(4)
+    return len(raw) == 4 and size == 84 + struct.unpack("<I", raw)[0] * 50
 
 
-def _load_stl(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    if _is_binary_stl(path):
-        return _load_stl_binary(path)
-    else:
-        return _load_stl_ascii(path)
+def _load_stl(path: Path):
+    return _load_stl_binary(path) if _is_binary_stl(path) else _load_stl_ascii(path)
 
 
-def _load_stl_ascii(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    vertices = []
-    faces = []
-    vert_buffer = []
-    with open(path, "r") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("vertex"):
-                parts = line.split()
-                vert_buffer.append([float(parts[1]), float(parts[2]), float(parts[3])])
-            elif line.startswith("endloop"):
-                if len(vert_buffer) == 3:
-                    base = len(vertices)
-                    vertices.extend(vert_buffer)
-                    faces.append([base, base + 1, base + 2])
-                vert_buffer = []
-    verts, faces_arr = _deduplicate_stl_vertices(
-        np.array(vertices, dtype=np.float64),
-        np.array(faces, dtype=np.int64)
-    )
-    return verts, faces_arr
+def _load_stl_ascii(path: Path):
+    triangles, current = [], []
+    with path.open("r", encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            fields = line.strip().split()
+            if fields and fields[0].lower() == "vertex":
+                if len(fields) != 4:
+                    raise ValueError("Malformed ASCII STL vertex.")
+                current.append([float(x) for x in fields[1:]])
+            elif fields and fields[0].lower() == "endloop":
+                if len(current) != 3:
+                    raise ValueError("Malformed ASCII STL facet: expected three vertices.")
+                triangles.append(current)
+                current = []
+    if not triangles:
+        raise ValueError("No facets found in STL file.")
+    vertices = np.asarray(triangles, dtype=np.float64).reshape(-1, 3)
+    faces = np.arange(len(vertices), dtype=np.int64).reshape(-1, 3)
+    return _deduplicate_stl_vertices(vertices, faces)
 
 
-def _load_stl_binary(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    vertices = []
-    faces = []
-    with open(path, "rb") as f:
-        f.read(80)  # header
-        num_faces = struct.unpack("<I", f.read(4))[0]
-        for _ in range(num_faces):
-            f.read(12)  # normal (skip)
-            tri_verts = []
-            for _ in range(3):
-                v = struct.unpack("<fff", f.read(12))
-                tri_verts.append(list(v))
+def _load_stl_binary(path: Path):
+    vertices, faces = [], []
+    with path.open("rb") as stream:
+        stream.read(80)
+        raw = stream.read(4)
+        if len(raw) != 4:
+            raise ValueError("Truncated binary STL header.")
+        count = struct.unpack("<I", raw)[0]
+        for _ in range(count):
+            record = stream.read(50)
+            if len(record) != 50:
+                raise ValueError("Truncated binary STL facet data.")
+            values = struct.unpack("<12fH", record)
             base = len(vertices)
-            vertices.extend(tri_verts)
+            vertices.extend([values[3:6], values[6:9], values[9:12]])
             faces.append([base, base + 1, base + 2])
-            f.read(2)  # attribute byte count
-    verts, faces_arr = _deduplicate_stl_vertices(
-        np.array(vertices, dtype=np.float64),
-        np.array(faces, dtype=np.int64)
-    )
-    return verts, faces_arr
+    if not faces:
+        raise ValueError("No facets found in STL file.")
+    return _deduplicate_stl_vertices(np.asarray(vertices, dtype=np.float64), np.asarray(faces, dtype=np.int64))
 
 
-def _deduplicate_stl_vertices(
-    vertices: np.ndarray,
-    faces: np.ndarray,
-    tolerance: float = 1e-8
-) -> tuple[np.ndarray, np.ndarray]:
-    """Merge vertices that are within tolerance — critical for STL which has no shared indices."""
+def _deduplicate_stl_vertices(vertices, faces, tolerance=None):
+    """Scale-aware transitive vertex welding using union-find."""
     from scipy.spatial import cKDTree
-    tree = cKDTree(vertices)
-    # Find clusters
-    unique_indices = []
-    old_to_new = np.zeros(len(vertices), dtype=np.int64)
-    visited = np.zeros(len(vertices), dtype=bool)
+    vertices = np.asarray(vertices, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
+    if not len(vertices):
+        raise ValueError("STL contains no vertices.")
+    extent = float(np.linalg.norm(np.ptp(vertices, axis=0)))
+    tol = float(tolerance) if tolerance is not None else max(extent * 1e-7, np.finfo(float).eps * 32)
+    parent = np.arange(len(vertices), dtype=np.int64)
 
-    for i in range(len(vertices)):
-        if visited[i]:
-            continue
-        neighbors = tree.query_ball_point(vertices[i], tolerance)
-        new_idx = len(unique_indices)
-        unique_indices.append(i)
-        for n in neighbors:
-            old_to_new[n] = new_idx
-            visited[n] = True
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
 
-    new_verts = vertices[unique_indices]
-    new_faces = old_to_new[faces]
-    return new_verts, new_faces
+    for a, b in cKDTree(vertices).query_pairs(tol):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+    roots = np.array([find(i) for i in range(len(vertices))])
+    _, mapping = np.unique(roots, return_inverse=True)
+    unique_vertices = np.zeros((mapping.max() + 1, 3), dtype=np.float64)
+    counts = np.bincount(mapping)
+    np.add.at(unique_vertices, mapping, vertices)
+    unique_vertices /= counts[:, None]
+    welded_faces = mapping[faces]
+    nondegenerate = (
+        (welded_faces[:, 0] != welded_faces[:, 1]) &
+        (welded_faces[:, 1] != welded_faces[:, 2]) &
+        (welded_faces[:, 0] != welded_faces[:, 2])
+    )
+    welded_faces = welded_faces[nondegenerate]
+    if not len(welded_faces):
+        raise ValueError("STL contains no non-degenerate triangles after vertex welding.")
+    return _validate_mesh(unique_vertices, welded_faces)
 
 
-def _save_stl_binary(path: Path, vertices: np.ndarray, faces: np.ndarray) -> None:
-    with open(path, "wb") as f:
-        f.write(b"\x00" * 80)  # header
-        f.write(struct.pack("<I", len(faces)))
+def _save_stl_binary(path: Path, vertices, faces):
+    with path.open("wb") as stream:
+        stream.write(b"Forensic 3D Watermarking Suite".ljust(80, b"\0"))
+        stream.write(struct.pack("<I", len(faces)))
         for face in faces:
-            v0, v1, v2 = vertices[face[0]], vertices[face[1]], vertices[face[2]]
+            v0, v1, v2 = vertices[face]
             normal = np.cross(v1 - v0, v2 - v0)
-            n = np.linalg.norm(normal)
-            if n > 1e-12:
-                normal /= n
-            f.write(struct.pack("<fff", *normal))
-            f.write(struct.pack("<fff", *v0))
-            f.write(struct.pack("<fff", *v1))
-            f.write(struct.pack("<fff", *v2))
-            f.write(struct.pack("<H", 0))
+            length = np.linalg.norm(normal)
+            if length > 1e-15:
+                normal = normal / length
+            else:
+                normal = np.zeros(3)
+            stream.write(struct.pack("<3f", *normal))
+            stream.write(struct.pack("<3f", *v0))
+            stream.write(struct.pack("<3f", *v1))
+            stream.write(struct.pack("<3f", *v2))
+            stream.write(struct.pack("<H", 0))

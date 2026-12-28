@@ -1,0 +1,12 @@
+category,object,case,vertices,faces,reference_coverage,candidate_coverage,icp_residual,correlation,verdict,notes
+partial_overlap,03,crop_90pct,18122,35151,0.916921,0.997958,0.006972,-0.035689,NO MATCH,default trim and overlap gates
+partial_overlap,03,crop_75pct,16082,29785,0,0,0.050236,,INCONCLUSIVE,registration shape gate not reached
+partial_overlap,03,crop_60pct,13038,23909,0,0,0.085815,,INCONCLUSIVE,registration shape gate not reached
+partial_overlap,03,crop_50pct,10806,19892,0,0,0.111721,,INCONCLUSIVE,registration shape gate not reached
+partial_overlap_diagnostic,03,crop_75pct_trim_0.5,,,,0.463096,0.501927,0.020468,,INCONCLUSIVE,below existing overlap gates; diagnostic only
+partial_overlap_diagnostic,03,crop_90pct_trim_0.5,,,,0.916818,0.989846,0.005901,-0.304596,NO MATCH,diagnostic alternate ICP search
+voxel_reconstruction,03,divisor_150,33129,66326,0.993474,0.983458,0.006443,-0.011952,NO MATCH,watertight
+voxel_reconstruction,03,divisor_100,15106,30244,0.937174,0.911823,0.008486,-0.066547,NO MATCH,watertight
+voxel_reconstruction,03,divisor_75,8746,17508,0.864920,0.834325,0.010737,-0.048311,NO MATCH,watertight
+voxel_reconstruction,05,divisor_150,29760,59520,0.992328,0.986928,0.003371,-0.332933,NO MATCH,watertight
+voxel_reconstruction,05,divisor_100,13490,26980,0.963826,0.953595,0.004971,-0.021648,NO MATCH,watertight

@@ -140,7 +140,7 @@ class TriangleSurfaceIndex:
 
 def bidirectional_surface_correspondence(reference_vertices, reference_faces,
                                          candidate_vertices, candidate_faces,
-                                         max_distance=0.04, approximate_k=64):
+                                         max_distance=0.04, approximate_k=16):
     """Project both directions; adapt search strategy for large fragmented meshes."""
     reference_index = TriangleSurfaceIndex(reference_vertices, reference_faces)
     candidate_index = TriangleSurfaceIndex(candidate_vertices, candidate_faces)

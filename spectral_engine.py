@@ -192,10 +192,10 @@ def extract_watermark_payload(suspect_vertices, baseline_vertices, baseline_face
     diff = np.asarray(suspect_vertices) - np.asarray(baseline_vertices)
     displacement = np.sum(diff * normals, axis=1)
     mass = compute_vertex_mass(baseline_vertices, baseline_faces) if vertex_mass is None else np.asarray(vertex_mass)
-    projection = np.asarray(eigenvectors).T @ ((mass / (coordinate_scale ** 2)) * displacement)
+    projection = np.asarray(eigenvectors).T @ (mass * displacement)
     if payload is None:
         return projection
     max_magnitude = float(np.max(np.abs(np.asarray(eigenvectors) @ np.asarray(payload))))
     if max_magnitude <= 1e-15 or displacement_scale <= 0:
         raise ValueError("Invalid stored watermark scale or payload.")
-    return projection * (coordinate_scale ** 2) * max_magnitude / displacement_scale
+    return projection * coordinate_scale * max_magnitude / displacement_scale

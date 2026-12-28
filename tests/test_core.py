@@ -107,18 +107,28 @@ def test_spectral_solver_is_scale_robust(tetrahedron, scale):
 
 def test_full_audit_detects_owner_watermark_and_rejects_plain_mesh(tmp_path):
     vertices, faces = generate_sphere(radius=1.0, segments=12, rings=6)
+    vertices = vertices * np.array([1.25, 0.90, 0.65])
     marked, metadata = embed_watermark(vertices, faces, "owner-key-for-audit-test", 8, 1000)
     keyfile = tmp_path / "owner.dna.npz"
     save_dna_keyfile(str(keyfile), metadata, "benchmark-password")
     marked_path = tmp_path / "marked.obj"
     plain_path = tmp_path / "plain.obj"
+    transformed_path = tmp_path / "transformed.obj"
     save_mesh(str(marked_path), marked, faces)
     save_mesh(str(plain_path), vertices, faces)
+    angle = 0.17
+    rotation = np.array([[np.cos(angle), -np.sin(angle), 0],
+                         [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
+    transformed = 1.3 * (marked @ rotation.T) + np.array([2.0, -1.0, 0.5])
+    save_mesh(str(transformed_path), transformed, faces)
 
     positive = run_audit(str(marked_path), str(keyfile), "benchmark-password", correlation_threshold=0.70)
+    transformed_positive = run_audit(str(transformed_path), str(keyfile), "benchmark-password", correlation_threshold=0.70)
     negative = run_audit(str(plain_path), str(keyfile), "benchmark-password", correlation_threshold=0.70)
     assert positive.verdict == "WATERMARK MATCH", positive.details
     assert positive.correlation > 0.99
+    assert transformed_positive.verdict == "WATERMARK MATCH", transformed_positive.details
+    assert transformed_positive.correlation > 0.90
     assert negative.verdict == "NO MATCH"
 
 

@@ -10,7 +10,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from spectral_engine import extract_watermark_payload, compute_vertex_normals
-from icp_alignment import icp_align, compute_correlation, normalize_mesh
+from icp_alignment import icp_align_candidates, compute_correlation, normalize_mesh
 from mesh_io import load_mesh
 from dna_keyfile import load_dna_keyfile
 
@@ -60,46 +60,75 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
 
     suspect_norm, _, suspect_scale = normalize_mesh(suspect_vertices)
     original_norm, _, _ = normalize_mesh(original_vertices)
-    aligned_original, _, icp_error = icp_align(original_norm, suspect_norm)
-    result.icp_error = icp_error
-    if icp_error > ICP_SHAPE_THRESHOLD:
-        result.verdict = "NO MATCH"
-        result.details = ("The aligned point-cloud residual exceeds the current shape-match gate. "
-                          "This gate is a heuristic and has not been calibrated on archaeological data.")
-        return result
+    candidates = icp_align_candidates(original_norm, suspect_norm)
+    result.icp_error = float(candidates[0][2])
 
-    # This transfer is appropriate only where the candidate retains substantially
-    # the same vertex sampling. It is not a general remeshing/decimation solution.
+    scored = []
+    correspondence_failed = False
+    signal_missing = False
+    shape_candidates = 0
     tree = cKDTree(suspect_norm)
-    distances, original_to_suspect = tree.query(aligned_original, k=1)
-    result.correspondence_p95 = float(np.quantile(distances, 0.95))
-    result.unique_coverage = float(len(np.unique(original_to_suspect)) / max(1, len(suspect_norm)))
-    if result.correspondence_p95 > MAX_P95_CORRESPONDENCE_DISTANCE:
-        result.verdict = "INCONCLUSIVE"
-        result.details = ("Vertex correspondence is too uncertain. A remeshed or heavily decimated "
-                          "model cannot be reliably assessed by this vertex-transfer method.")
-        return result
-    if result.unique_coverage < MIN_UNIQUE_COVERAGE and len(suspect_norm) >= len(original_norm) * 0.5:
-        result.verdict = "INCONCLUSIVE"
-        result.details = "Too many original vertices collapse onto a small set of candidate vertices."
+
+    for aligned_original, _, icp_error in candidates:
+        if icp_error > ICP_SHAPE_THRESHOLD:
+            continue
+        shape_candidates += 1
+        distances, original_to_suspect = tree.query(aligned_original, k=1)
+        p95 = float(np.quantile(distances, 0.95))
+        coverage = float(len(np.unique(original_to_suspect)) / max(1, len(suspect_norm)))
+        if p95 > MAX_P95_CORRESPONDENCE_DISTANCE:
+            correspondence_failed = True
+            continue
+        if coverage < MIN_UNIQUE_COVERAGE and len(suspect_norm) >= len(original_norm) * 0.5:
+            correspondence_failed = True
+            continue
+
+        suspect_reindexed = suspect_norm[original_to_suspect]
+        normals = compute_vertex_normals(aligned_original, original_faces)
+        displacement = np.sum((suspect_reindexed - aligned_original) * normals, axis=1)
+        rms_displacement = float(np.sqrt(np.mean(displacement ** 2)))
+        expected = keydata["displacement_scale"] / max(suspect_scale, np.finfo(float).tiny)
+        if expected <= 0 or rms_displacement < 0.15 * expected:
+            signal_missing = True
+            continue
+
+        recovered = extract_watermark_payload(
+            suspect_reindexed, aligned_original, original_faces, keydata["eigenvectors"],
+            vertex_mass=keydata["vertex_mass"]
+        )
+        correlation = compute_correlation(recovered, keydata["payload"])
+        scored.append({
+            "correlation": correlation,
+            "icp_error": float(icp_error),
+            "p95": p95,
+            "coverage": coverage,
+            "rms_displacement": rms_displacement,
+        })
+
+    if not scored:
+        if shape_candidates == 0:
+            result.verdict = "NO MATCH"
+            result.details = ("The aligned point-cloud residual exceeds the current shape-match gate. "
+                              "This is a heuristic rejection, not a provenance determination.")
+        elif correspondence_failed:
+            result.verdict = "INCONCLUSIVE"
+            result.details = ("Vertex correspondence is too uncertain for the current nearest-neighbour "
+                              "transfer method. Remeshed or heavily decimated assets require a different "
+                              "surface correspondence algorithm.")
+        elif signal_missing:
+            result.verdict = "NO MATCH"
+            result.details = "No measurable normal-displacement watermark signal was found."
         return result
 
-    suspect_reindexed = suspect_norm[original_to_suspect]
-    normals = compute_vertex_normals(aligned_original, original_faces)
-    displacement = np.sum((suspect_reindexed - aligned_original) * normals, axis=1)
-    result.rms_displacement = float(np.sqrt(np.mean(displacement ** 2)))
-    expected = keydata["displacement_scale"] / max(suspect_scale, np.finfo(float).tiny)
-    if expected <= 0 or result.rms_displacement < 0.15 * expected:
-        result.verdict = "NO MATCH"
-        result.details = ("No measurable normal-displacement signal was found above the configured "
-                          "noise floor. This may indicate an unwatermarked or altered model.")
-        return result
+    # Geometrically equivalent PCA orientations can permute symmetric surfaces.
+    # Score the keyed signal across the small candidate set to disambiguate them.
+    best = max(scored, key=lambda item: item["correlation"])
+    result.correlation = best["correlation"]
+    result.icp_error = best["icp_error"]
+    result.correspondence_p95 = best["p95"]
+    result.unique_coverage = best["coverage"]
+    result.rms_displacement = best["rms_displacement"]
 
-    recovered = extract_watermark_payload(
-        suspect_reindexed, aligned_original, original_faces, keydata["eigenvectors"],
-        vertex_mass=keydata["vertex_mass"]
-    )
-    result.correlation = compute_correlation(recovered, keydata["payload"])
     if result.correlation >= result.threshold:
         result.verdict = "WATERMARK MATCH"
         result.details = (

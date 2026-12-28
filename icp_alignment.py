@@ -95,14 +95,12 @@ def _icp_refine(source, target, initial_rotation, max_iterations, tolerance, tri
     return aligned, total_rotation, residual
 
 
-def icp_align(source, target, max_iterations=100, tolerance=1e-7, trim_fraction=0.85):
-    """Align source to target with PCA-seeded, trimmed point-to-point ICP.
+def icp_align_candidates(source, target, max_iterations=100, tolerance=1e-7, trim_fraction=0.85):
+    """Return rigid ICP hypotheses ordered by geometric residual.
 
-    PCA frames provide deterministic initial rotations when all three principal
-    variances are sufficiently distinct. Four right-handed sign combinations
-    are tested to handle eigenvector sign ambiguity. Near-symmetric point clouds
-    fall back to identity initialization because their PCA frames are unstable.
-    Both clouds are centered and uniformly scaled; no axis-wise whitening occurs.
+    Multiple PCA sign hypotheses can fit symmetric geometry equally well.
+    The forensic detector can score the watermark under each hypothesis rather
+    than selecting an arbitrary geometrically equivalent orientation.
     """
     src, _, _ = normalize_mesh(source)
     tgt, _, _ = normalize_mesh(target)
@@ -112,39 +110,40 @@ def icp_align(source, target, max_iterations=100, tolerance=1e-7, trim_fraction=
         raise ValueError("max_iterations and tolerance must be positive.")
 
     starts = [np.eye(3)]
-    src_values, src_frame, src_gaps = _principal_frame(src)
-    tgt_values, tgt_frame, tgt_gaps = _principal_frame(tgt)
-
-    # Avoid pretending PCA orientation is reliable for spheres, cylinders or
-    # other shapes with repeated/near-repeated principal moments.
+    _, src_frame, src_gaps = _principal_frame(src)
+    _, tgt_frame, tgt_gaps = _principal_frame(tgt)
     if min(float(np.min(src_gaps)), float(np.min(tgt_gaps))) >= 1e-3:
-        sign_patterns = (
+        for signs in (
             (1.0, 1.0, 1.0),
             (1.0, -1.0, -1.0),
             (-1.0, 1.0, -1.0),
             (-1.0, -1.0, 1.0),
-        )
-        for signs in sign_patterns:
+        ):
             rotation = tgt_frame @ np.diag(signs) @ src_frame.T
-            if np.linalg.det(rotation) > 0.0:
+            if np.linalg.det(rotation) > 0.0 and not any(
+                np.linalg.norm(rotation - existing) < 1e-8 for existing in starts
+            ):
                 starts.append(rotation)
 
-    best = None
-    errors = []
+    candidates = []
     for initial_rotation in starts:
         try:
-            candidate = _icp_refine(
+            candidates.append(_icp_refine(
                 src, tgt, initial_rotation, max_iterations, tolerance, trim_fraction
-            )
-            errors.append(candidate[2])
-            if best is None or candidate[2] < best[2]:
-                best = candidate
+            ))
         except (ValueError, np.linalg.LinAlgError):
             continue
-
-    if best is None:
+    if not candidates:
         raise ValueError("ICP failed for every initialization.")
-    return best
+    return sorted(candidates, key=lambda candidate: candidate[2])
+
+
+def icp_align(source, target, max_iterations=100, tolerance=1e-7, trim_fraction=0.85):
+    """Return the lowest-residual candidate from PCA-seeded trimmed ICP."""
+    return icp_align_candidates(
+        source, target, max_iterations=max_iterations,
+        tolerance=tolerance, trim_fraction=trim_fraction
+    )[0]
 
 def resample_onto_target(source_vertices, target_vertices, target_faces):
     """Nearest-neighbour transfer retained for compatibility; returns source samples."""

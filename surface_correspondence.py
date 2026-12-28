@@ -265,7 +265,8 @@ def _area_weighted_principal_frame(vertices, faces):
 
 
 def surface_icp_candidates(source_vertices, source_faces, target_vertices, target_faces,
-                           max_iterations=35, trim_fraction=0.70):
+                           max_iterations=15, trim_fraction=0.70,
+                           max_sample_points=2500):
     """Generate PCA-seeded rigid hypotheses and refine each against target triangles."""
     source = np.asarray(source_vertices, dtype=np.float64)
     target = np.asarray(target_vertices, dtype=np.float64)
@@ -282,13 +283,20 @@ def surface_icp_candidates(source_vertices, source_faces, target_vertices, targe
                 starts.append(rotation)
     candidates = []
     for rotation in starts:
-        aligned = source @ rotation.T
         try:
             refined, delta, residual = surface_icp_refine(
-                aligned, target, target_faces,
+                source @ rotation.T, target, target_faces,
                 max_iterations=max_iterations, trim_fraction=trim_fraction,
+                max_sample_points=max_sample_points,
             )
-            candidates.append((refined, delta @ rotation, residual))
+            candidate = (refined, delta @ rotation, residual)
+            candidates.append(candidate)
+            # If the identity/first viable hypothesis already fits to sub-0.1%
+            # of normalized scale, extra sign hypotheses add cost but little
+            # geometric information. Non-symmetric shapes have a stable frame;
+            # exact keyed scoring still happens after exact surface projection.
+            if residual < 1e-3:
+                break
         except (ValueError, np.linalg.LinAlgError, RuntimeError):
             continue
     if not candidates:

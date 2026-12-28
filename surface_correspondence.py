@@ -198,7 +198,7 @@ def surface_icp_refine(aligned_source, target_vertices, target_faces,
         if iteration >= 3 and abs(previous - residual) <= max(1e-8, abs(previous) * 1e-4):
             break
         previous = residual
-    _, full_distances, _, _ = index.query(aligned)
+    _, full_distances, _, _ = index.query_approx(aligned)
     cutoff = float(np.quantile(full_distances, trim_fraction))
     residual = float(np.mean(full_distances[full_distances <= cutoff]))
     return aligned, total_rotation, residual

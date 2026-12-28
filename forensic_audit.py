@@ -270,7 +270,7 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
         )
         if result.correspondence_method == "surface" and result.correspondence_approximate:
             result.details += (
-                " Large-mesh correspondence used a bounded 64-triangle local search; "
+                " Large-mesh correspondence used a bounded 16-triangle local search; "
                 "the result remains an experimental engineering observation."
             )
     else:

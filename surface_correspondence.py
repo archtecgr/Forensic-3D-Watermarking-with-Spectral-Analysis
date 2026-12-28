@@ -191,3 +191,66 @@ def normalize_mesh_surface(vertices, faces):
     mean_square_radius = float(np.sum(areas * triangle_second_moment) / total_area)
     scale = float(np.sqrt(max(mean_square_radius, np.finfo(float).tiny)))
     return (vertices - center) / scale, center, scale
+
+
+def _area_weighted_principal_frame(vertices, faces):
+    vertices = np.asarray(vertices, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
+    triangles = vertices[faces]
+    areas = 0.5 * np.linalg.norm(
+        np.cross(triangles[:, 1] - triangles[:, 0],
+                 triangles[:, 2] - triangles[:, 0]), axis=1
+    )
+    total = float(np.sum(areas))
+    center = np.sum(areas[:, None] * triangles.mean(axis=1), axis=0) / total
+    shifted = triangles - center
+    covariance_per_triangle = np.zeros((len(faces), 3, 3), dtype=np.float64)
+    for i in range(3):
+        covariance_per_triangle += np.einsum(
+            "fi,fj->fij", shifted[:, i], shifted[:, i]
+        ) / 6.0
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        covariance_per_triangle += (
+            np.einsum("fi,fj->fij", shifted[:, i], shifted[:, j])
+            + np.einsum("fi,fj->fij", shifted[:, j], shifted[:, i])
+        ) / 12.0
+    covariance = np.sum(areas[:, None, None] * covariance_per_triangle, axis=0) / total
+    values, vectors = np.linalg.eigh(covariance)
+    order = np.argsort(values)[::-1]
+    values, vectors = values[order], vectors[:, order]
+    if np.linalg.det(vectors) < 0:
+        vectors[:, -1] *= -1.0
+    gaps = np.abs(np.diff(values)) / max(float(values[0]), np.finfo(float).tiny)
+    return vectors, gaps
+
+
+def surface_icp_candidates(source_vertices, source_faces, target_vertices, target_faces,
+                           max_iterations=35, trim_fraction=0.70):
+    """Generate PCA-seeded rigid hypotheses and refine each against target triangles."""
+    source = np.asarray(source_vertices, dtype=np.float64)
+    target = np.asarray(target_vertices, dtype=np.float64)
+    source_frame, source_gaps = _area_weighted_principal_frame(source, source_faces)
+    target_frame, target_gaps = _area_weighted_principal_frame(target, target_faces)
+    starts = [np.eye(3)]
+    if min(float(np.min(source_gaps)), float(np.min(target_gaps))) >= 1e-3:
+        for signs in ((1.0, 1.0, 1.0), (1.0, -1.0, -1.0),
+                      (-1.0, 1.0, -1.0), (-1.0, -1.0, 1.0)):
+            rotation = target_frame @ np.diag(signs) @ source_frame.T
+            if np.linalg.det(rotation) > 0 and not any(
+                np.linalg.norm(rotation - existing) < 1e-8 for existing in starts
+            ):
+                starts.append(rotation)
+    candidates = []
+    for rotation in starts:
+        aligned = source @ rotation.T
+        try:
+            refined, delta, residual = surface_icp_refine(
+                aligned, target, target_faces,
+                max_iterations=max_iterations, trim_fraction=trim_fraction,
+            )
+            candidates.append((refined, delta @ rotation, residual))
+        except (ValueError, np.linalg.LinAlgError, RuntimeError):
+            continue
+    if not candidates:
+        raise ValueError("Surface ICP failed for every initialization.")
+    return sorted(candidates, key=lambda item: item[2])

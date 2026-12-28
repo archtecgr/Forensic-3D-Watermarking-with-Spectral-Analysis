@@ -79,28 +79,30 @@ it has not been measured.
 
 ## Security and keyfile compatibility
 
-Keyfile format **v2** encrypts all metadata—including the original mesh,
-faces, eigenvectors, eigenvalues, and payload—together with AES-256-GCM.
+Keyfile formats **v2** and **v3** encrypt all metadata—including the original
+mesh, faces, spectral basis, eigenvalues, and payload—with AES-256-GCM.
 Password-based key derivation uses PBKDF2-HMAC-SHA256 with a 600,000-iteration
 work factor, a random salt, and a unique nonce per file. Authentication detects
-wrong passwords and ciphertext modification.
+wrong passwords and ciphertext modification. The default lumped-mass method
+continues to create v2 files. The optional consistent-mass method creates v3
+files and stores the mass-projected basis `M @ U` required for extraction.
 
-Legacy v1 keyfiles used a custom unauthenticated XOR scheme and stored source
-geometry in plaintext. They are intentionally rejected by this version; create
-a new v2 keyfile from the original source mesh. Do not delete the original
-source mesh until a new v2 protection run has been verified.
+The reader remains backward-compatible with authenticated v2 files. Legacy
+v1 keyfiles used a custom unauthenticated XOR scheme and stored source geometry
+in plaintext. They are intentionally rejected; re-protect the original source
+mesh to create a new authenticated keyfile. Do not delete the original source
+mesh until the new protection run and audit have been verified.
 
 ## Algorithm notes
 
-The spectral solver now uses a positive-semidefinite cotangent stiffness matrix
-and lumped vertex-area mass matrix, solving:
-
-    L phi = lambda M phi
-
-All near-zero modes are filtered, including multiple null modes on disconnected
-components. PCA whitening is not used for forensic normalization because it
-can erase aspect-ratio evidence and amplify noise on planar surfaces. ICP
-reports its post-update residual.
+The default spectral solver uses a positive-semidefinite cotangent stiffness
+matrix and lumped vertex-area mass matrix. The optional consistent-mass path
+uses the linear-triangle FEM mass matrix and a component-aware two-pass solver;
+it stores `M @ U` rather than the full mass matrix in the v3 keyfile. Both solve
+`L phi = lambda M phi` and filter near-zero modes, including multiple null
+modes on disconnected components. PCA whitening is not used for forensic
+normalization because it can erase aspect-ratio evidence and amplify noise on
+planar surfaces. ICP reports its post-update residual.
 
 ## Validation
 

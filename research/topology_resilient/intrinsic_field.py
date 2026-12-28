@@ -241,7 +241,12 @@ def detect_intrinsic_field(
         float(np.dot(expected_centered, observed_centered) / denominator)
         if denominator > np.finfo(float).tiny else 0.0
     )
-    verdict = "MATCH" if correlation >= float(correlation_threshold) else "NO MATCH"
+    key_matches = supplied_hash == metadata["secret_key_hash"]
+    correlation_verdict = "MATCH" if correlation >= float(correlation_threshold) else "NO MATCH"
+    # The key identity is an independent required condition. Keep the raw
+    # correlation verdict visible: the first prototype can produce high
+    # wrong-key correlations because its radial basis functions are correlated.
+    verdict = "MATCH" if key_matches and correlation_verdict == "MATCH" else "NO MATCH"
     return {
         "verdict": verdict,
         "correlation": correlation,
@@ -250,9 +255,13 @@ def detect_intrinsic_field(
         "median_projection_distance": float(np.median(distances[valid])),
         "p95_projection_distance": float(np.percentile(distances[valid], 95)),
         "registration_performed": False,
-        "key_hash_matches": supplied_hash == metadata["secret_key_hash"],
+        "key_hash_matches": key_matches,
+        "correlation_verdict": correlation_verdict,
         "reason": (
-            "Research-only aligned surface-field correlation; no rigid registration "
-            "or adversarial validation is performed."
+            "Research-only aligned surface-field result. A match requires both "
+            "the stored key identity and the correlation threshold. The raw "
+            "correlation is reported separately because wrong-key fields can "
+            "correlate strongly in this prototype. No rigid registration or "
+            "adversarial validation is performed."
         ),
     }

@@ -171,7 +171,7 @@ def test_audit_uses_indexed_correspondence_for_coincident_components(tmp_path, t
     duplicated_vertices = np.vstack((vertices, vertices))
     duplicated_faces = np.vstack((faces, faces + 4))
     marked, metadata = embed_watermark(
-        duplicated_vertices, duplicated_faces, "duplicate-component-key", 2, 1000
+        duplicated_vertices, duplicated_faces, "duplicate-component-key", 3, 1000
     )
     keyfile = tmp_path / "duplicate-components.dna.npz"
     marked_path = tmp_path / "duplicate-components-marked.obj"

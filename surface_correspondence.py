@@ -200,6 +200,8 @@ def surface_icp_refine(aligned_source, target_vertices, target_faces,
         updated, updated_distances, _, _ = index.query_approx(aligned[sample_indices])
         updated_cutoff = float(np.quantile(updated_distances, trim_fraction))
         residual = float(np.mean(updated_distances[updated_distances <= updated_cutoff]))
+        if residual < 1e-4:
+            break
         if iteration >= 3 and abs(previous - residual) <= max(1e-8, abs(previous) * 1e-4):
             break
         previous = residual

@@ -86,6 +86,53 @@ def compute_vertex_mass(vertices, faces):
 _lumped_mass = compute_vertex_mass
 
 
+
+def _deterministic_start_vector(size):
+    """Return a fixed, non-zero ARPACK start vector for reproducible solves."""
+    rng = np.random.default_rng(0x5EED + int(size))
+    vector = rng.standard_normal(int(size))
+    return vector / np.linalg.norm(vector)
+
+
+def _canonicalize_eigenspaces(vectors, eigenvalues, mass, relative_tolerance=1e-10):
+    """Choose a deterministic mass-orthonormal basis, including repeated modes."""
+    vectors = np.asarray(vectors, dtype=np.float64).copy()
+    eigenvalues = np.asarray(eigenvalues, dtype=np.float64)
+    projected = np.asarray(mass, dtype=np.float64)[:, None] * vectors
+    start = 0
+    while start < vectors.shape[1]:
+        stop = start + 1
+        scale = max(abs(float(eigenvalues[start])), np.finfo(float).tiny)
+        while stop < vectors.shape[1] and abs(float(eigenvalues[stop] - eigenvalues[start])) <= relative_tolerance * scale:
+            stop += 1
+        block = vectors[:, start:stop]
+        width = stop - start
+        if width == 1:
+            column = block[:, 0]
+            magnitude = float(np.max(np.abs(column)))
+            significant = np.flatnonzero(np.abs(column) > magnitude * 1e-10)
+            pivot = int(significant[0]) if len(significant) else int(np.argmax(np.abs(column)))
+            if column[pivot] < 0.0:
+                block[:, 0] *= -1.0
+            vectors[:, start:stop] = block
+            start = stop
+            continue
+        residual = projected[:, start:stop].copy()
+        coefficient_basis = []
+        for _ in range(width):
+            norms = np.linalg.norm(residual, axis=1)
+            maximum = float(np.max(norms))
+            if maximum <= np.finfo(float).tiny:
+                raise RuntimeError("Could not construct a deterministic basis for a repeated eigenspace.")
+            candidates = np.flatnonzero(norms >= maximum * (1.0 - 1e-8))
+            pivot_row = int(candidates[0])
+            coefficient = residual[pivot_row] / norms[pivot_row]
+            coefficient_basis.append(coefficient)
+            residual -= np.outer(residual @ coefficient, coefficient)
+        vectors[:, start:stop] = block @ np.column_stack(coefficient_basis)
+        start = stop
+    return vectors
+
 def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20) -> tuple[np.ndarray, np.ndarray]:
     """Compute the k lowest positive FEM modes, including fragmented meshes.
 
@@ -110,7 +157,8 @@ def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20)
             values, vectors = eigsh(
                 stiffness, k=min(len(vertices) - 1, k + 1), M=sparse.diags(mass),
                 sigma=shift, which="LM", tol=1e-9,
-                maxiter=max(5000, len(vertices) * 10)
+                maxiter=max(5000, len(vertices) * 10),
+                v0=_deterministic_start_vector(len(vertices))
             )
         except ArpackNoConvergence as exc:
             if exc.eigenvalues is None or len(exc.eigenvalues) < k + 1:
@@ -130,6 +178,7 @@ def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20)
             )
         norms = np.sqrt(np.sum(mass[:, None] * vectors * vectors, axis=0))
         vectors /= norms[None, :]
+        vectors = _canonicalize_eigenspaces(vectors, values, mass)
         return values, vectors
 
     # The global spectrum of a disconnected mesh is the union of the spectra
@@ -174,7 +223,8 @@ def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20)
             return eigsh(
                 component_stiffness, k=min(component_size - 1, number + 1),
                 M=sparse.diags(component_mass), sigma=component_shift,
-                which="LM", tol=1e-9, maxiter=max(5000, component_size * 10)
+                which="LM", tol=1e-9, maxiter=max(5000, component_size * 10),
+                v0=_deterministic_start_vector(component_size)
             )
 
         try:
@@ -229,6 +279,7 @@ def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20)
     eigenvectors = np.zeros((len(vertices), k), dtype=np.float64)
     for mode_index, (_, vertex_ids, vector) in enumerate(candidates[:k]):
         eigenvectors[vertex_ids, mode_index] = vector
+    eigenvectors = _canonicalize_eigenspaces(eigenvectors, eigenvalues, mass)
     return eigenvalues, eigenvectors
 
 def generate_watermark_payload(secret_key: str, num_coefficients: int) -> np.ndarray:

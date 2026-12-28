@@ -33,7 +33,7 @@ On the symmetric sphere regression mesh, the canonicalized consistent-mass basis
   - 0 false accepts among the negative trials.
   - ROC AUC 1.0.
   - 1 of 3,000 random coefficient-vector null scores exceeded threshold. This null simulation is not an end-to-end mesh false-accept rate.
-- Full synthetic CI benchmark is still run separately by GitHub Actions; the current branch run is pending.
+- Full GitHub Actions benchmark [run 52396834607](https://github.com/archtecgr/Forensic-3D-Watermarking-with-Spectral-Analysis/actions/runs/52396834607) completed successfully: **18/18 positive cases accepted, 0/306 negative cases accepted, 6 stress probes, ROC AUC 1.0**. The 95% Wilson upper bound for the observed end-to-end negative false-accept rate is approximately **1.24%**. The 30,000-trial random coefficient-vector null simulation had 7 scores above threshold (0.0233%); this is not an end-to-end mesh false-accept estimate.
 
 The reduced smoke benchmark used five wrong-payload controls per shape family. It is not a replacement for the larger CI benchmark.
 

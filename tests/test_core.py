@@ -46,6 +46,8 @@ def test_watermark_and_authenticated_keyfile_round_trip(tmp_path, tetrahedron):
     assert np.allclose(loaded["original_vertices"], vertices)
     assert np.array_equal(loaded["faces"], faces)
     assert np.allclose(loaded["payload"], metadata["payload"])
+    assert loaded["format_version"] == 2
+    assert loaded["mass_scheme"] == "lumped"
 
 
 def test_wrong_password_is_rejected(tmp_path, tetrahedron):
@@ -184,4 +186,47 @@ def test_audit_uses_indexed_correspondence_for_coincident_components(tmp_path, t
     negative = run_audit(str(plain_path), str(keyfile), "a-strong-password")
     assert positive.verdict == "WATERMARK MATCH", positive.details
     assert positive.correlation > 0.90
+    assert negative.verdict == "NO MATCH", negative.details
+
+
+def test_consistent_mass_basis_is_orthonormal_on_disconnected_mesh(tetrahedron):
+    from consistent_mass_engine import build_consistent_mass, compute_consistent_spectral_basis
+    vertices, faces = tetrahedron
+    disconnected_vertices = np.vstack((vertices, vertices + np.array([5.0, 0.0, 0.0])))
+    disconnected_faces = np.vstack((faces, faces + 4))
+    values, basis, projected = compute_consistent_spectral_basis(
+        disconnected_vertices, disconnected_faces, k=3
+    )
+    mass = build_consistent_mass(disconnected_vertices, disconnected_faces)
+    assert values.shape == (3,)
+    assert basis.shape == (8, 3)
+    assert projected.shape == basis.shape
+    assert np.all(values > 0)
+    assert np.allclose(basis.T @ projected, np.eye(3), atol=1e-8)
+    assert np.allclose(projected, mass @ basis, atol=1e-10)
+
+
+def test_consistent_mass_v3_keyfile_round_trip_and_full_audit(tmp_path):
+    vertices, faces = generate_sphere(radius=1.0, segments=12, rings=6)
+    vertices = vertices * np.array([1.25, 0.90, 0.65])
+    marked, metadata = embed_watermark(
+        vertices, faces, "consistent-mass-owner-key", 8, 1000,
+        mass_scheme="consistent",
+    )
+    keyfile = tmp_path / "consistent-owner-v3.dna.npz"
+    save_dna_keyfile(str(keyfile), metadata, "benchmark-password")
+    loaded = load_dna_keyfile(str(keyfile), "benchmark-password")
+    assert loaded["format_version"] == 3
+    assert loaded["mass_scheme"] == "consistent"
+    assert loaded["mass_projected_basis"].shape == metadata["eigenvectors"].shape
+    assert np.allclose(loaded["mass_projected_basis"], metadata["mass_projected_basis"])
+
+    marked_path = tmp_path / "consistent-marked.obj"
+    plain_path = tmp_path / "consistent-plain.obj"
+    save_mesh(str(marked_path), marked, faces)
+    save_mesh(str(plain_path), vertices, faces)
+    positive = run_audit(str(marked_path), str(keyfile), "benchmark-password")
+    negative = run_audit(str(plain_path), str(keyfile), "benchmark-password")
+    assert positive.verdict == "WATERMARK MATCH", positive.details
+    assert positive.correlation > 0.99
     assert negative.verdict == "NO MATCH", negative.details

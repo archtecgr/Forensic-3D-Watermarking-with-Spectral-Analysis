@@ -100,6 +100,41 @@ class TriangleSurfaceIndex:
         return closest, distances, face_ids, barycentric
 
 
+    def query_approx(self, points, k=32):
+        """Fast registration-only projection onto the k nearest triangle centroids.
+
+        This is deliberately approximate and must not be used for final
+        correspondence scoring; query() performs the exact radius-bounded search.
+        """
+        from trimesh.triangles import closest_point
+
+        points = np.asarray(points, dtype=np.float64)
+        if points.ndim != 2 or points.shape[1] != 3 or not np.isfinite(points).all():
+            raise ValueError("Query points must be a finite (n, 3) array.")
+        k = max(1, min(int(k), len(self.triangles)))
+        _, candidate_ids = self.tree.query(points, k=k)
+        if k == 1:
+            candidate_ids = candidate_ids[:, None]
+        query_ids = np.repeat(np.arange(len(points), dtype=np.int64), k)
+        face_ids = np.asarray(candidate_ids, dtype=np.int64).reshape(-1)
+        query_points = points[query_ids]
+        projected = closest_point(self.triangles[face_ids], query_points)
+        squared = np.einsum("ij,ij->i", projected - query_points,
+                            projected - query_points)
+        order = np.lexsort((squared, query_ids))
+        sorted_queries = query_ids[order]
+        first = np.r_[True, sorted_queries[1:] != sorted_queries[:-1]]
+        best = order[first]
+        best_points = projected[best]
+        best_faces = face_ids[best]
+        return (
+            best_points,
+            np.sqrt(np.maximum(squared[best], 0.0)),
+            best_faces,
+            self._barycentric(best_points, self.triangles[best_faces]),
+        )
+
+
 def bidirectional_surface_correspondence(reference_vertices, reference_faces,
                                          candidate_vertices, candidate_faces):
     """Project reference vertices onto candidate triangles and check reverse overlap."""
@@ -149,7 +184,7 @@ def surface_icp_refine(aligned_source, target_vertices, target_faces,
     total_rotation = np.eye(3)
     previous = np.inf
     for iteration in range(int(max_iterations)):
-        projected, distances, _, _ = index.query(aligned[sample_indices])
+        projected, distances, _, _ = index.query_approx(aligned[sample_indices])
         cutoff = float(np.quantile(distances, trim_fraction))
         keep = distances <= cutoff
         if np.count_nonzero(keep) < 3:

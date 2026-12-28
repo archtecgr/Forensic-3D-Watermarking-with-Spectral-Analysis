@@ -1446,7 +1446,6 @@ class MainWindow(QMainWindow):
         self._launch_worker(worker)
 
     def _on_protect_done(self, success: bool, info: str):
-        self.protect_tab.run_btn.setEnabled(True)
         if success:
             self.status_bar.showMessage(f"Done — {Path(info).name} created")
         else:
@@ -1465,7 +1464,6 @@ class MainWindow(QMainWindow):
         self._launch_worker(worker)
 
     def _on_audit_done(self, success: bool, result):
-        self.audit_tab.run_btn.setEnabled(True)
         if success:
             self.audit_tab.show_result(result)
             self.status_bar.showMessage(f"Audit complete — {result.verdict}")
@@ -1482,7 +1480,6 @@ class MainWindow(QMainWindow):
         self._launch_worker(worker)
 
     def _on_info_done(self, success: bool, result):
-        self.info_tab.run_btn.setEnabled(True)
         if success:
             self.info_tab.show_info(result)
             self.status_bar.showMessage("Keyfile inspected successfully")

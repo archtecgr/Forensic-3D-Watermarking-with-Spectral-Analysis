@@ -13,7 +13,7 @@ from spectral_engine import extract_watermark_payload, compute_vertex_normals
 from icp_alignment import icp_align_candidates, compute_correlation, normalize_mesh
 from mesh_io import load_mesh
 from dna_keyfile import load_dna_keyfile
-from surface_correspondence import (bidirectional_surface_correspondence, surface_icp_refine, normalize_mesh_surface)
+from surface_correspondence import (bidirectional_surface_correspondence, normalize_mesh_surface, surface_icp_candidates)
 
 CORRELATION_THRESHOLD = 0.70
 ICP_SHAPE_THRESHOLD = 0.035
@@ -103,21 +103,12 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
         fit_error = float(np.mean(np.linalg.norm(suspect_norm - aligned, axis=1)))
         candidates = [(aligned, rotation, fit_error)]
     else:
-        candidates = icp_align_candidates(original_norm, suspect_norm)
         if correspondence_method == "surface":
-            surface_candidates = []
-            for aligned_candidate, rotation, _ in candidates:
-                try:
-                    refined, refinement_rotation, residual = surface_icp_refine(
-                        aligned_candidate, suspect_norm, suspect_faces
-                    )
-                    surface_candidates.append((
-                        refined, refinement_rotation @ rotation, residual
-                    ))
-                except (ValueError, np.linalg.LinAlgError, RuntimeError):
-                    continue
-            if surface_candidates:
-                candidates = sorted(surface_candidates, key=lambda item: item[2])
+            candidates = surface_icp_candidates(
+                original_norm, original_faces, suspect_norm, suspect_faces
+            )
+        else:
+            candidates = icp_align_candidates(original_norm, suspect_norm)
 
     result.icp_error = float(candidates[0][2])
     scored = []

@@ -108,6 +108,11 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
             candidates = surface_icp_candidates(
                 original_norm, original_faces, suspect_norm, suspect_faces
             )
+            best_surface_error = float(candidates[0][2])
+            candidates = [
+                candidate for candidate in candidates
+                if float(candidate[2]) <= best_surface_error + 0.001
+            ]
         else:
             candidates = icp_align_candidates(original_norm, suspect_norm)
 

@@ -37,6 +37,12 @@ from spectral_engine import (
 def wilson_interval(successes: int, trials: int, z: float = 1.959963984540054):
     if trials == 0:
         return [None, None]
+    if successes == 0:
+        upper = (z * z) / (trials + z * z)
+        return [0.0, upper]
+    if successes == trials:
+        lower = trials / (trials + z * z)
+        return [lower, 1.0]
     p = successes / trials
     denom = 1.0 + z * z / trials
     center = (p + z * z / (2 * trials)) / denom
@@ -210,6 +216,13 @@ def run(args):
             writer.writerow({k: v for k, v in row.items() if k != "details"})
 
     print(json.dumps({k: v for k, v in summary.items() if k != "cases"}, indent=2))
+    print("\\nPer-case results:")
+    for row in rows:
+        print(
+            f"{row['label']:8s} {row['case']:42s} "
+            f"{row['verdict']:12s} r={row['correlation']:.4f} "
+            f"ICP={row['icp_error']:.5f} p95={row['correspondence_p95']:.5f}"
+        )
     print(f"Detailed cases: {csv_path}")
     print(f"Full report: {json_path}")
     return summary

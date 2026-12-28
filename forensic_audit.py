@@ -13,7 +13,7 @@ from spectral_engine import extract_watermark_payload, compute_vertex_normals
 from icp_alignment import icp_align_candidates, compute_correlation, normalize_mesh
 from mesh_io import load_mesh
 from dna_keyfile import load_dna_keyfile
-from surface_correspondence import bidirectional_surface_correspondence, surface_icp_refine
+from surface_correspondence import (bidirectional_surface_correspondence, surface_icp_refine, normalize_mesh_surface)
 
 CORRELATION_THRESHOLD = 0.70
 ICP_SHAPE_THRESHOLD = 0.035
@@ -76,8 +76,12 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
     result.original_verts, result.original_faces = len(original_vertices), len(original_faces)
     result.num_coefficients = keydata["num_coefficients"]
 
-    suspect_norm, _, suspect_scale = normalize_mesh(suspect_vertices)
-    original_norm, _, _ = normalize_mesh(original_vertices)
+    if correspondence_method == "surface":
+        suspect_norm, _, suspect_scale = normalize_mesh_surface(suspect_vertices, suspect_faces)
+        original_norm, _, _ = normalize_mesh_surface(original_vertices, original_faces)
+    else:
+        suspect_norm, _, suspect_scale = normalize_mesh(suspect_vertices)
+        original_norm, _, _ = normalize_mesh(original_vertices)
     same_index_topology = (
         len(suspect_vertices) == len(original_vertices)
         and suspect_faces.shape == original_faces.shape

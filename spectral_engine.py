@@ -11,7 +11,7 @@ from scipy.sparse.linalg import eigsh, ArpackNoConvergence
 def _validate_mesh(vertices, faces):
     vertices = np.asarray(vertices, dtype=np.float64)
     faces = np.asarray(faces, dtype=np.int64)
-    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) < 4:
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or len(vertices) < 3:
         raise ValueError("A mesh must contain at least four 3D vertices.")
     if faces.ndim != 2 or faces.shape[1] != 3 or len(faces) < 1:
         raise ValueError("A mesh must contain triangular faces.")
@@ -87,53 +87,149 @@ _lumped_mass = compute_vertex_mass
 
 
 def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20) -> tuple[np.ndarray, np.ndarray]:
-    """Compute the first k positive FEM eigenpairs: L phi = lambda M phi.
+    """Compute the k lowest positive FEM modes, including fragmented meshes.
 
-    The constant nullspace is removed by filtering all near-zero eigenvalues,
-    not by assuming it is the first eigenpair (disconnected meshes have several).
-    Eigenvectors are mass-normalized and ordered by increasing eigenvalue.
+    For disconnected meshes the spectrum is the union of each component's
+    spectrum. Solving components separately avoids asking one global sparse
+    eigensolve to return hundreds of null modes before reaching positive modes.
     """
     vertices, faces = _validate_mesh(vertices, faces)
     if int(k) < 1:
         raise ValueError("k must be at least 1.")
-    n = len(vertices)
-    if k >= n:
-        raise ValueError(f"Requested {k} modes for a mesh with only {n} vertices.")
-    stiffness = build_cotangent_laplacian(vertices, faces)
-    mass = _lumped_mass(vertices, faces)
-    n_components = connected_components(stiffness, directed=False, return_labels=False)
-    requested = min(n - 1, k + int(n_components) + 4)
-    mean_edge = compute_average_edge_length(vertices, faces)
-    shift = -1e-9 / max(mean_edge * mean_edge, np.finfo(np.float64).tiny)
+    if k >= len(vertices):
+        raise ValueError(f"Requested {k} modes for a mesh with only {len(vertices)} vertices.")
 
-    if n <= 1200 and requested >= n - 1:
-        from scipy.linalg import eigh
-        values, vectors = eigh(stiffness.toarray(), np.diag(mass))
-    else:
+    stiffness = build_cotangent_laplacian(vertices, faces)
+    mass = compute_vertex_mass(vertices, faces)
+    n_components, labels = connected_components(stiffness, directed=False, return_labels=True)
+
+    if n_components == 1:
+        mean_edge = compute_average_edge_length(vertices, faces)
+        shift = -1e-9 / max(mean_edge * mean_edge, np.finfo(np.float64).tiny)
         try:
             values, vectors = eigsh(
-                stiffness, k=requested, M=sparse.diags(mass), sigma=shift,
-                which="LM", tol=1e-9, maxiter=max(5000, n * 10)
+                stiffness, k=min(len(vertices) - 1, k + 1), M=sparse.diags(mass),
+                sigma=shift, which="LM", tol=1e-9,
+                maxiter=max(5000, len(vertices) * 10)
             )
         except ArpackNoConvergence as exc:
-            if exc.eigenvalues is None or len(exc.eigenvalues) < k + int(n_components):
-                raise RuntimeError("Spectral decomposition did not converge; repair or simplify the mesh.") from exc
+            if exc.eigenvalues is None or len(exc.eigenvalues) < k + 1:
+                raise RuntimeError(
+                    "Spectral decomposition did not converge; repair or simplify the mesh."
+                ) from exc
             values, vectors = exc.eigenvalues, exc.eigenvectors
 
-    order = np.argsort(values)
-    values, vectors = np.asarray(values)[order], np.asarray(vectors)[:, order]
-    spectral_scale = max(float(np.max(np.abs(values))), np.finfo(np.float64).tiny)
-    zero_tol = max(1e-10 * spectral_scale, np.finfo(np.float64).tiny)
-    positive = values > zero_tol
-    values, vectors = values[positive], vectors[:, positive]
-    if len(values) < k:
-        raise RuntimeError(f"Only {len(values)} positive spectral modes were found; {k} requested.")
-    values, vectors = values[:k], vectors[:, :k]
-    # Explicit mass normalization protects downstream projections.
-    norms = np.sqrt(np.sum(mass[:, None] * vectors * vectors, axis=0))
-    vectors /= norms[None, :]
-    return values, vectors
+        order = np.argsort(values)
+        values, vectors = np.asarray(values)[order], np.asarray(vectors)[:, order]
+        spectral_scale = max(float(np.max(np.abs(values))), np.finfo(np.float64).tiny)
+        positive = values > max(1e-10 * spectral_scale, np.finfo(np.float64).tiny)
+        values, vectors = values[positive][:k], vectors[:, positive][:, :k]
+        if len(values) < k:
+            raise RuntimeError(
+                f"Only {len(values)} positive spectral modes were found; {k} requested."
+            )
+        norms = np.sqrt(np.sum(mass[:, None] * vectors * vectors, axis=0))
+        vectors /= norms[None, :]
+        return values, vectors
 
+    # The global spectrum of a disconnected mesh is the union of the spectra
+    # of its connected components. Process larger components first, then use
+    # the first positive eigenvalue of each remaining component as a pruning
+    # bound against the current kth global eigenvalue.
+    candidates = []
+    component_ids = sorted(
+        range(n_components),
+        key=lambda component: int(np.count_nonzero(labels == component)),
+        reverse=True
+    )
+    processed = 0
+
+    for component in component_ids:
+        vertex_ids = np.flatnonzero(labels == component)
+        face_mask = labels[faces[:, 0]] == component
+        component_faces_global = faces[face_mask]
+        if len(vertex_ids) < 3 or len(component_faces_global) == 0:
+            continue
+
+        remap = np.full(len(vertices), -1, dtype=np.int64)
+        remap[vertex_ids] = np.arange(len(vertex_ids))
+        component_faces = remap[component_faces_global]
+        component_vertices = vertices[vertex_ids]
+        component_stiffness = build_cotangent_laplacian(component_vertices, component_faces)
+        component_mass = compute_vertex_mass(component_vertices, component_faces)
+        component_size = len(vertex_ids)
+
+        need_full = processed < 12 or len(candidates) < k
+        mode_count = k if need_full else 1
+
+        def solve_component_modes(number: int):
+            if component_size <= 2500:
+                from scipy.linalg import eigh
+                return eigh(
+                    component_stiffness.toarray(), np.diag(component_mass),
+                    subset_by_index=[0, min(component_size - 1, number)]
+                )
+            edge = compute_average_edge_length(component_vertices, component_faces)
+            component_shift = -1e-9 / max(edge * edge, np.finfo(np.float64).tiny)
+            return eigsh(
+                component_stiffness, k=min(component_size - 1, number + 1),
+                M=sparse.diags(component_mass), sigma=component_shift,
+                which="LM", tol=1e-9, maxiter=max(5000, component_size * 10)
+            )
+
+        try:
+            values, vectors = solve_component_modes(mode_count)
+        except ArpackNoConvergence as exc:
+            if exc.eigenvalues is None or len(exc.eigenvalues) < 2:
+                processed += 1
+                continue
+            values, vectors = exc.eigenvalues, exc.eigenvectors
+
+        order = np.argsort(values)
+        values, vectors = np.asarray(values)[order], np.asarray(vectors)[:, order]
+        spectral_scale = max(float(np.max(np.abs(values))), np.finfo(np.float64).tiny)
+        positive = values > max(1e-10 * spectral_scale, np.finfo(np.float64).tiny)
+        values, vectors = values[positive], vectors[:, positive]
+        if len(values) == 0:
+            processed += 1
+            continue
+
+        if not need_full and len(candidates) >= k:
+            current_threshold = sorted(item[0] for item in candidates)[k - 1]
+            if float(values[0]) > current_threshold:
+                processed += 1
+                continue
+            try:
+                values, vectors = solve_component_modes(k)
+                order = np.argsort(values)
+                values, vectors = np.asarray(values)[order], np.asarray(vectors)[:, order]
+                spectral_scale = max(float(np.max(np.abs(values))), np.finfo(np.float64).tiny)
+                positive = values > max(1e-10 * spectral_scale, np.finfo(np.float64).tiny)
+                values, vectors = values[positive], vectors[:, positive]
+            except Exception:
+                processed += 1
+                continue
+
+        for mode_index, eigenvalue in enumerate(values[:k]):
+            norm = float(np.sqrt(np.sum(component_mass * vectors[:, mode_index] ** 2)))
+            if norm > np.finfo(np.float64).tiny:
+                candidates.append((
+                    float(eigenvalue), vertex_ids, vectors[:, mode_index] / norm
+                ))
+        processed += 1
+
+    candidates.sort(key=lambda item: item[0])
+    if len(candidates) < k:
+        raise RuntimeError(
+            f"Only {len(candidates)} positive spectral modes were found across "
+            f"{n_components} components; {k} requested."
+        )
+
+    eigenvalues = np.asarray([item[0] for item in candidates[:k]], dtype=np.float64)
+    eigenvectors = np.zeros((len(vertices), k), dtype=np.float64)
+    for mode_index, (_, vertex_ids, vector) in enumerate(candidates[:k]):
+        eigenvectors[vertex_ids, mode_index] = vector
+    return eigenvalues, eigenvectors
 
 def generate_watermark_payload(secret_key: str, num_coefficients: int) -> np.ndarray:
     if not isinstance(secret_key, str) or not secret_key:

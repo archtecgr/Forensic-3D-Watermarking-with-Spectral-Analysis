@@ -162,3 +162,32 @@ def surface_icp_refine(aligned_source, target_vertices, target_faces,
     cutoff = float(np.quantile(full_distances, trim_fraction))
     residual = float(np.mean(full_distances[full_distances <= cutoff]))
     return aligned, total_rotation, residual
+
+
+def normalize_mesh_surface(vertices, faces):
+    """Normalize by surface-area centroid and RMS radius, not vertex sampling density."""
+    vertices = np.asarray(vertices, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
+    triangles = vertices[faces]
+    cross = np.cross(
+        triangles[:, 1] - triangles[:, 0],
+        triangles[:, 2] - triangles[:, 0],
+    )
+    areas = 0.5 * np.linalg.norm(cross, axis=1)
+    total_area = float(np.sum(areas))
+    if not np.isfinite(total_area) or total_area <= np.finfo(float).tiny:
+        raise ValueError("Surface normalization requires positive finite triangle area.")
+    centroids = np.mean(triangles, axis=1)
+    center = np.sum(areas[:, None] * centroids, axis=0) / total_area
+    shifted = triangles - center
+    # Exact area average of squared radius over each linear triangle.
+    norms = np.einsum("fvi,fvi->fv", shifted, shifted)
+    pair_dots = (
+        np.einsum("fi,fi->f", shifted[:, 0], shifted[:, 1])
+        + np.einsum("fi,fi->f", shifted[:, 1], shifted[:, 2])
+        + np.einsum("fi,fi->f", shifted[:, 2], shifted[:, 0])
+    )
+    triangle_second_moment = (np.sum(norms, axis=1) + pair_dots) / 6.0
+    mean_square_radius = float(np.sum(areas * triangle_second_moment) / total_area)
+    scale = float(np.sqrt(max(mean_square_radius, np.finfo(float).tiny)))
+    return (vertices - center) / scale, center, scale

@@ -15,6 +15,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Ensure the repository-root modules are importable when invoked as a script.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import numpy as np
 import scipy
 

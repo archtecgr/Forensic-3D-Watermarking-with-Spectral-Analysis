@@ -120,3 +120,10 @@ def test_full_audit_detects_owner_watermark_and_rejects_plain_mesh(tmp_path):
     assert positive.verdict == "WATERMARK MATCH", positive.details
     assert positive.correlation > 0.99
     assert negative.verdict == "NO MATCH"
+
+
+
+def test_correlation_is_invariant_to_small_physical_units():
+    a = np.array([1.0, -0.5, 0.2, 0.8, -1.2]) * 1e-20
+    b = np.array([0.9, -0.4, 0.3, 0.7, -1.0]) * 1e-20
+    assert compute_correlation(a, b) > 0.99

@@ -15,7 +15,7 @@ def compute_centroid(points: np.ndarray) -> np.ndarray:
 def compute_scale(points: np.ndarray) -> float:
     centered = np.asarray(points, dtype=np.float64) - compute_centroid(points)
     scale = float(np.sqrt(np.mean(np.sum(centered * centered, axis=1))))
-    return scale if scale > 1e-12 else 1.0
+    return scale if scale > np.finfo(np.float64).tiny else 1.0
 
 
 def normalize_mesh(vertices: np.ndarray):
@@ -105,4 +105,4 @@ def compute_correlation(signature_a, signature_b):
         raise ValueError("Correlation inputs must be finite.")
     ac, bc = a - np.mean(a), b - np.mean(b)
     denom = float(np.linalg.norm(ac) * np.linalg.norm(bc))
-    return 0.0 if denom <= 1e-15 else float(np.dot(ac, bc) / denom)
+    return 0.0 if denom <= np.finfo(np.float64).tiny else float(np.dot(ac, bc) / denom)

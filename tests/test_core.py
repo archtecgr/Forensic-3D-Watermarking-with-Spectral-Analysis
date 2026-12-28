@@ -127,3 +127,18 @@ def test_correlation_is_invariant_to_small_physical_units():
     a = np.array([1.0, -0.5, 0.2, 0.8, -1.2]) * 1e-20
     b = np.array([0.9, -0.4, 0.3, 0.7, -1.0]) * 1e-20
     assert compute_correlation(a, b) > 0.99
+
+
+
+def test_icp_pca_initialization_recovers_rigidly_transformed_ellipsoid():
+    vertices, _ = generate_sphere(radius=1.0, segments=24, rings=12)
+    vertices = vertices * np.array([1.25, 0.90, 0.65])
+    ax, ay, az = 0.12, -0.08, 0.17
+    rx = np.array([[1, 0, 0], [0, np.cos(ax), -np.sin(ax)], [0, np.sin(ax), np.cos(ax)]])
+    ry = np.array([[np.cos(ay), 0, np.sin(ay)], [0, 1, 0], [-np.sin(ay), 0, np.cos(ay)]])
+    rz = np.array([[np.cos(az), -np.sin(az), 0], [np.sin(az), np.cos(az), 0], [0, 0, 1]])
+    rotation = rz @ ry @ rx
+    target = 1.35 * (vertices @ rotation.T) + np.array([3.2, -1.7, 0.8])
+    aligned, _, error = icp_align(vertices, target)
+    assert aligned.shape == vertices.shape
+    assert error < 1e-4

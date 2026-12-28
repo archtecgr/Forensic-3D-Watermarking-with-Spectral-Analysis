@@ -1,19 +1,19 @@
 """Forensic watermark audit pipeline.
 
 A positive result is evidence of a matching embedded signal, not a legal
-determination or mathematical proof of ownership. Thresholds require validation
-on representative positive and negative control datasets before deployment.
+determination or mathematical proof of ownership. Operating thresholds require
+validation on representative positive and negative control datasets.
 """
 from __future__ import annotations
 
 import numpy as np
 from scipy.spatial import cKDTree
+
 from spectral_engine import extract_watermark_payload, compute_vertex_normals
 from icp_alignment import icp_align, compute_correlation, normalize_mesh
 from mesh_io import load_mesh
 from dna_keyfile import load_dna_keyfile
 
-# Conservative starting point only. Calibrate using a documented ROC/FAR/FRR study.
 CORRELATION_THRESHOLD = 0.70
 ICP_SHAPE_THRESHOLD = 0.035
 MAX_P95_CORRESPONDENCE_DISTANCE = 0.04
@@ -36,6 +36,7 @@ class AuditResult:
         self.details = ""
         self.correspondence_p95 = 0.0
         self.unique_coverage = 0.0
+        self.rms_displacement = 0.0
 
     @property
     def match_percentage(self):
@@ -57,38 +58,38 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
     result.original_verts, result.original_faces = len(original_vertices), len(original_faces)
     result.num_coefficients = keydata["num_coefficients"]
 
-    suspect_norm, _, _ = normalize_mesh(suspect_vertices)
-    original_norm, _, original_scale = normalize_mesh(original_vertices)
+    suspect_norm, _, suspect_scale = normalize_mesh(suspect_vertices)
+    original_norm, _, _ = normalize_mesh(original_vertices)
     aligned_original, _, icp_error = icp_align(original_norm, suspect_norm)
     result.icp_error = icp_error
     if icp_error > ICP_SHAPE_THRESHOLD:
         result.verdict = "NO MATCH"
-        result.details = ("The aligned point-cloud residual exceeds the conservative shape-match "
-                          "gate. This is not a provenance determination.")
+        result.details = ("The aligned point-cloud residual exceeds the current shape-match gate. "
+                          "This gate is a heuristic and has not been calibrated on archaeological data.")
         return result
 
-    # Nearest surface samples are approximate for decimated/remeshed assets.
+    # This transfer is appropriate only where the candidate retains substantially
+    # the same vertex sampling. It is not a general remeshing/decimation solution.
     tree = cKDTree(suspect_norm)
     distances, original_to_suspect = tree.query(aligned_original, k=1)
     result.correspondence_p95 = float(np.quantile(distances, 0.95))
     result.unique_coverage = float(len(np.unique(original_to_suspect)) / max(1, len(suspect_norm)))
     if result.correspondence_p95 > MAX_P95_CORRESPONDENCE_DISTANCE:
         result.verdict = "INCONCLUSIVE"
-        result.details = ("Vertex correspondence is too uncertain (95th-percentile nearest-neighbour "
-                          "distance is high). A remeshed or heavily decimated model cannot be "
-                          "reliably assessed by this vertex-transfer method.")
+        result.details = ("Vertex correspondence is too uncertain. A remeshed or heavily decimated "
+                          "model cannot be reliably assessed by this vertex-transfer method.")
         return result
     if result.unique_coverage < MIN_UNIQUE_COVERAGE and len(suspect_norm) >= len(original_norm) * 0.5:
         result.verdict = "INCONCLUSIVE"
-        result.details = "Too many original vertices collapse onto a small set of suspect vertices."
+        result.details = "Too many original vertices collapse onto a small set of candidate vertices."
         return result
 
     suspect_reindexed = suspect_norm[original_to_suspect]
     normals = compute_vertex_normals(aligned_original, original_faces)
     displacement = np.sum((suspect_reindexed - aligned_original) * normals, axis=1)
-    rms_displacement = float(np.sqrt(np.mean(displacement ** 2)))
-    expected = keydata["displacement_scale"] / original_scale
-    if expected <= 0 or rms_displacement < 0.15 * expected:
+    result.rms_displacement = float(np.sqrt(np.mean(displacement ** 2)))
+    expected = keydata["displacement_scale"] / max(suspect_scale, np.finfo(float).tiny)
+    if expected <= 0 or result.rms_displacement < 0.15 * expected:
         result.verdict = "NO MATCH"
         result.details = ("No measurable normal-displacement signal was found above the configured "
                           "noise floor. This may indicate an unwatermarked or altered model.")
@@ -96,16 +97,15 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
 
     recovered = extract_watermark_payload(
         suspect_reindexed, aligned_original, original_faces, keydata["eigenvectors"],
-        vertex_mass=keydata["vertex_mass"], coordinate_scale=original_scale,
-        displacement_scale=keydata["displacement_scale"], payload=stored_payload
+        vertex_mass=keydata["vertex_mass"]
     )
     result.correlation = compute_correlation(recovered, keydata["payload"])
     if result.correlation >= result.threshold:
         result.verdict = "WATERMARK MATCH"
         result.details = (
             "The extracted signal exceeds the configured correlation threshold and is consistent "
-            "with the payload in this keyfile. Treat this as technical evidence only; it is not "
-            "proof of legal ownership or an independently validated forensic conclusion."
+            "with the payload in this keyfile. Treat this as technical evidence only, not proof "
+            "of legal ownership or an independently validated forensic conclusion."
         )
     else:
         result.verdict = "NO MATCH"

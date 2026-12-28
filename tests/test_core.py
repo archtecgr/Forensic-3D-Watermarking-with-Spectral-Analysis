@@ -3,7 +3,9 @@ import pytest
 
 from spectral_engine import build_cotangent_laplacian, compute_spectral_basis, embed_watermark
 from dna_keyfile import save_dna_keyfile, load_dna_keyfile
-from mesh_io import _load_obj, _deduplicate_stl_vertices
+from mesh_io import _load_obj, _deduplicate_stl_vertices, save_mesh
+from forensic_audit import run_audit
+from generate_test_mesh import generate_sphere
 from icp_alignment import compute_correlation, icp_align
 
 
@@ -89,3 +91,32 @@ def test_icp_reports_post_alignment_residual(tetrahedron):
     aligned, _, error = icp_align(vertices, transformed, max_iterations=100)
     assert aligned.shape == vertices.shape
     assert error < 1e-6
+
+
+
+@pytest.mark.parametrize("scale", [1e-8, 1.0, 1e8])
+def test_spectral_solver_is_scale_robust(tetrahedron, scale):
+    vertices, faces = tetrahedron
+    reference_values, _ = compute_spectral_basis(vertices, faces, k=2)
+    values, basis = compute_spectral_basis(vertices * scale, faces, k=2)
+    assert np.isfinite(values).all()
+    assert np.isfinite(basis).all()
+    assert np.all(values > 0)
+    assert np.allclose(values * scale * scale, reference_values, rtol=1e-5, atol=1e-8)
+
+
+def test_full_audit_detects_owner_watermark_and_rejects_plain_mesh(tmp_path):
+    vertices, faces = generate_sphere(radius=1.0, segments=12, rings=6)
+    marked, metadata = embed_watermark(vertices, faces, "owner-key-for-audit-test", 8, 1000)
+    keyfile = tmp_path / "owner.dna.npz"
+    save_dna_keyfile(str(keyfile), metadata, "benchmark-password")
+    marked_path = tmp_path / "marked.obj"
+    plain_path = tmp_path / "plain.obj"
+    save_mesh(str(marked_path), marked, faces)
+    save_mesh(str(plain_path), vertices, faces)
+
+    positive = run_audit(str(marked_path), str(keyfile), "benchmark-password", correlation_threshold=0.70)
+    negative = run_audit(str(plain_path), str(keyfile), "benchmark-password", correlation_threshold=0.70)
+    assert positive.verdict == "WATERMARK MATCH", positive.details
+    assert positive.correlation > 0.99
+    assert negative.verdict == "NO MATCH"

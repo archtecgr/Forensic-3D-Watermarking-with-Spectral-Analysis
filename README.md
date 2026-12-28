@@ -117,3 +117,21 @@ independent controls.
 ## License
 
 MIT. See LICENSE.
+
+
+## Synthetic benchmark
+
+A reproducible synthetic engineering benchmark is available at
+[benchmarks/README.md](benchmarks/README.md). Run it with:
+
+    python benchmarks/run_benchmark.py --out benchmark-results
+
+The benchmark reports end-to-end positive/negative controls, ROC AUC,
+false-accept/false-reject estimates with Wilson intervals, and a separate
+random-vector null simulation. GitHub Actions runs it after the unit-test
+matrix and uploads the JSON and CSV reports as an artifact.
+
+Synthetic results are not evidence of archaeological forensic validity.
+Real-world evaluation requires independent object-level datasets, held-out
+specimens, documented acquisition and processing conditions, and pre-registered
+acceptance criteria.

@@ -30,7 +30,7 @@ def compute_vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarra
     for corner in range(3):
         np.add.at(normals, faces[:, corner], face_normals)
     lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    np.divide(normals, lengths, out=normals, where=lengths > 1e-15)
+    np.divide(normals, lengths, out=normals, where=lengths > np.finfo(np.float64).tiny)
     return normals
 
 
@@ -53,14 +53,15 @@ def build_cotangent_laplacian(vertices: np.ndarray, faces: np.ndarray) -> sparse
     tri = vertices[faces]
     areas2 = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
     areas = 0.5 * areas2
-    if np.any(areas <= 1e-15):
+    extent = float(np.linalg.norm(np.ptp(vertices, axis=0)))
+    area_tolerance = max(extent * extent * 1e-14, np.finfo(np.float64).tiny)
+    if np.any(areas <= area_tolerance):
         raise ValueError("Mesh contains degenerate or near-zero-area triangles.")
-    np.add.at(mass, faces.ravel(), np.repeat(areas / 3.0, 3))
     for f, p in zip(faces, tri):
         for corner in range(3):
             i, j, opposite = f[corner], f[(corner + 1) % 3], f[(corner + 2) % 3]
             a, b = p[corner] - p[(corner + 2) % 3], p[(corner + 1) % 3] - p[(corner + 2) % 3]
-            cot = float(np.dot(a, b) / max(np.linalg.norm(np.cross(a, b)), 1e-15))
+            cot = float(np.dot(a, b) / max(np.linalg.norm(np.cross(a, b)), area_tolerance))
             weight = 0.5 * cot
             rows.extend((i, j, i, j))
             cols.extend((j, i, i, j))
@@ -77,7 +78,7 @@ def compute_vertex_mass(vertices, faces):
     area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
     mass = np.zeros(len(vertices), dtype=np.float64)
     np.add.at(mass, faces.ravel(), np.repeat(area / 3.0, 3))
-    if np.any(mass <= 1e-15):
+    if np.any(mass <= np.finfo(np.float64).tiny):
         raise ValueError("Mesh contains isolated vertices or zero-area regions.")
     return mass
 
@@ -102,8 +103,8 @@ def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20)
     mass = _lumped_mass(vertices, faces)
     n_components = connected_components(stiffness, directed=False, return_labels=False)
     requested = min(n - 1, k + int(n_components) + 4)
-    scale = max(float(np.max(np.abs(stiffness.diagonal()))), 1.0)
-    shift = -1e-9 * scale
+    mean_edge = compute_average_edge_length(vertices, faces)
+    shift = -1e-9 / max(mean_edge * mean_edge, np.finfo(np.float64).tiny)
 
     if n <= 1200 and requested >= n - 1:
         from scipy.linalg import eigh
@@ -121,7 +122,8 @@ def compute_spectral_basis(vertices: np.ndarray, faces: np.ndarray, k: int = 20)
 
     order = np.argsort(values)
     values, vectors = np.asarray(values)[order], np.asarray(vectors)[:, order]
-    zero_tol = max(1e-10 * scale, 1e-12)
+    spectral_scale = max(float(np.max(np.abs(values))), np.finfo(np.float64).tiny)
+    zero_tol = max(1e-10 * spectral_scale, np.finfo(np.float64).tiny)
     positive = values > zero_tol
     values, vectors = values[positive], vectors[:, positive]
     if len(values) < k:
@@ -158,7 +160,7 @@ def embed_watermark(vertices, faces, secret_key, num_coefficients=10, safety_div
     normals = compute_vertex_normals(vertices, faces)
     magnitudes = eigenvectors @ payload
     max_mag = float(np.max(np.abs(magnitudes)))
-    if max_mag <= 1e-15:
+    if max_mag <= np.finfo(np.float64).tiny:
         raise RuntimeError("The selected spectral basis produced no usable displacement.")
     magnitudes /= max_mag
     watermarked = vertices + normals * (magnitudes[:, None] * displacement_scale)

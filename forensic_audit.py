@@ -107,9 +107,10 @@ def run_audit(suspect_path, keyfile_path, keyfile_password, num_coefficients=Non
 
     if not scored:
         if shape_candidates == 0:
-            result.verdict = "NO MATCH"
-            result.details = ("The aligned point-cloud residual exceeds the current shape-match gate. "
-                              "This is a heuristic rejection, not a provenance determination.")
+            result.verdict = "INCONCLUSIVE"
+            result.details = ("The candidate could not be reliably registered within the current shape gate. "
+                              "This may reflect a different object, remeshing, decimation, or substantial "
+                              "processing; the result is insufficient to declare that the watermark is absent.")
         elif correspondence_failed:
             result.verdict = "INCONCLUSIVE"
             result.details = ("Vertex correspondence is too uncertain for the current nearest-neighbour "

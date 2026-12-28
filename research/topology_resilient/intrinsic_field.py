@@ -1,0 +1,257 @@
+"""Research-only multi-scale intrinsic surface-field watermark prototype.
+
+This module is deliberately isolated from the production embedding and audit
+paths. It defines a keyed scalar field from graph-geodesic distance to an
+intrinsic seed and several broad radial basis functions. The first detector
+supports aligned candidates and transfers the reference field through exact
+closest-triangle projection; rigid registration is a later research stage.
+
+This is an experimental hypothesis, not a validated watermarking method.
+"""
+from __future__ import annotations
+
+import hashlib
+import numpy as np
+from scipy import sparse
+from scipy.sparse.csgraph import dijkstra, connected_components
+
+from spectral_engine import (
+    _validate_mesh,
+    compute_average_edge_length,
+    compute_vertex_mass,
+    compute_vertex_normals,
+)
+from surface_correspondence import TriangleSurfaceIndex
+
+
+_DEFAULT_CENTERS = (0.12, 0.30, 0.50, 0.70, 0.88)
+_DEFAULT_WIDTHS = (0.16, 0.19, 0.21, 0.19, 0.16)
+
+
+def _area_weighted_centroid(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    tri = vertices[faces]
+    cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    areas = 0.5 * np.linalg.norm(cross, axis=1)
+    if np.any(areas <= np.finfo(float).tiny):
+        raise ValueError("Mesh contains degenerate or zero-area triangles.")
+    return np.average(tri.mean(axis=1), axis=0, weights=areas)
+
+
+def _intrinsic_seed(vertices: np.ndarray, faces: np.ndarray) -> int:
+    """Choose a rotation-invariant seed using intrinsic/local descriptors.
+
+    Exact descriptor ties are resolved by vertex index. Perfectly symmetric
+    meshes can therefore retain a seed ambiguity under vertex reordering;
+    this limitation is intentionally exposed for the benchmark.
+    """
+    center = _area_weighted_centroid(vertices, faces)
+    edges = np.vstack((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]))
+    edges = np.unique(np.sort(edges, axis=1), axis=0)
+    lengths = np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1)
+    degree = np.bincount(edges.ravel(), minlength=len(vertices))
+    incident_area = compute_vertex_mass(vertices, faces)
+    mean_edge = np.zeros(len(vertices), dtype=np.float64)
+    edge_sum = np.zeros(len(vertices), dtype=np.float64)
+    np.add.at(edge_sum, edges[:, 0], lengths)
+    np.add.at(edge_sum, edges[:, 1], lengths)
+    np.divide(edge_sum, degree, out=mean_edge, where=degree > 0)
+    radial = np.linalg.norm(vertices - center, axis=1)
+
+    # Primary choice is closest to the area centroid; tie-break by local
+    # intrinsic descriptors before falling back to vertex index.
+    order = np.lexsort((np.arange(len(vertices)), mean_edge, incident_area, degree, radial))
+    return int(order[0])
+
+
+def _geodesic_distance(vertices: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, int]:
+    n_components = connected_components(
+        sparse.coo_matrix(
+            (
+                np.ones(2 * len(faces) * 3, dtype=np.float64),
+                (
+                    np.concatenate((faces[:, 0], faces[:, 1], faces[:, 1],
+                                    faces[:, 2], faces[:, 2], faces[:, 0])),
+                    np.concatenate((faces[:, 1], faces[:, 0], faces[:, 2],
+                                    faces[:, 1], faces[:, 0], faces[:, 2])),
+                ),
+            ),
+            shape=(len(vertices), len(vertices)),
+        ).tocsr(),
+        directed=False,
+        return_labels=False,
+    )
+    if n_components != 1:
+        raise ValueError(
+            "The first intrinsic-field prototype requires one connected component; "
+            "fragmented-mesh support is a separate research task."
+        )
+
+    edges = np.vstack((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]))
+    edges = np.unique(np.sort(edges, axis=1), axis=0)
+    lengths = np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1)
+    rows = np.concatenate((edges[:, 0], edges[:, 1]))
+    cols = np.concatenate((edges[:, 1], edges[:, 0]))
+    weights = np.concatenate((lengths, lengths))
+    graph = sparse.coo_matrix((weights, (rows, cols)), shape=(len(vertices), len(vertices))).tocsr()
+    seed = _intrinsic_seed(vertices, faces)
+    distances = np.asarray(dijkstra(graph, directed=False, indices=seed), dtype=np.float64)
+    if not np.isfinite(distances).all() or float(np.max(distances)) <= np.finfo(float).tiny:
+        raise ValueError("Could not construct finite geodesic distances for this mesh.")
+    return distances, seed
+
+
+def generate_intrinsic_field(
+    vertices,
+    faces,
+    secret_key: str,
+    centers=_DEFAULT_CENTERS,
+    widths=_DEFAULT_WIDTHS,
+) -> tuple[np.ndarray, dict]:
+    """Generate a deterministic, keyed multi-scale scalar field on a mesh."""
+    vertices, faces = _validate_mesh(vertices, faces)
+    if not isinstance(secret_key, str) or not secret_key:
+        raise ValueError("A non-empty secret key is required.")
+    centers = np.asarray(centers, dtype=np.float64)
+    widths = np.asarray(widths, dtype=np.float64)
+    if centers.ndim != 1 or widths.shape != centers.shape or len(centers) < 2:
+        raise ValueError("centers and widths must be matching one-dimensional arrays.")
+    if np.any((centers < 0.0) | (centers > 1.0)) or np.any(widths <= 0.0):
+        raise ValueError("Field centers must be in [0, 1] and widths must be positive.")
+
+    distances, seed = _geodesic_distance(vertices, faces)
+    diameter = float(np.max(distances))
+    coordinate = distances / diameter
+    seed_bytes = hashlib.sha256(secret_key.encode("utf-8")).digest()
+    rng = np.random.default_rng(int.from_bytes(seed_bytes[:8], "big"))
+    coefficients = rng.standard_normal(len(centers))
+    coefficients /= max(float(np.linalg.norm(coefficients)), np.finfo(float).tiny)
+
+    field = np.zeros(len(vertices), dtype=np.float64)
+    for coefficient, center, width in zip(coefficients, centers, widths):
+        z = (coordinate - center) / width
+        field += coefficient * np.exp(-0.5 * z * z)
+
+    mass = compute_vertex_mass(vertices, faces)
+    field -= float(np.sum(mass * field) / np.sum(mass))
+    peak = float(np.max(np.abs(field)))
+    if peak <= np.finfo(float).tiny:
+        raise RuntimeError("The intrinsic field has no usable variation.")
+    field /= peak
+    return field, {
+        "seed_vertex": seed,
+        "geodesic_diameter": diameter,
+        "centers": centers.copy(),
+        "widths": widths.copy(),
+        "coefficients": coefficients.copy(),
+        "field_mean_before_normalization": float(np.sum(mass * field) / np.sum(mass)),
+    }
+
+
+def embed_intrinsic_field(
+    vertices,
+    faces,
+    secret_key: str,
+    safety_divisor: float = 1000.0,
+) -> tuple[np.ndarray, dict]:
+    """Embed the research field as a small normal displacement."""
+    vertices, faces = _validate_mesh(vertices, faces)
+    if not np.isfinite(safety_divisor) or safety_divisor < 1.0:
+        raise ValueError("safety_divisor must be finite and at least 1.")
+    field, field_info = generate_intrinsic_field(vertices, faces, secret_key)
+    normals = compute_vertex_normals(vertices, faces)
+    average_edge = compute_average_edge_length(vertices, faces)
+    amplitude = average_edge / float(safety_divisor)
+    marked = vertices + normals * (field * amplitude)[:, None]
+    metadata = {
+        "method": "intrinsic_multiscale_surface_field_v1",
+        "secret_key_hash": hashlib.sha256(secret_key.encode("utf-8")).hexdigest(),
+        "safety_divisor": float(safety_divisor),
+        "average_edge_length": average_edge,
+        "amplitude": amplitude,
+        "field_info": field_info,
+        "reference_vertices": vertices.copy(),
+        "reference_faces": faces.copy(),
+        "reference_field": field.copy(),
+        "reference_normals": normals.copy(),
+    }
+    return marked, metadata
+
+
+def detect_intrinsic_field(
+    candidate_vertices,
+    candidate_faces,
+    metadata: dict,
+    secret_key: str,
+    correlation_threshold: float = 0.70,
+) -> dict:
+    """Detect the keyed field on an aligned candidate via surface transfer.
+
+    Candidate vertices are projected to the original unmarked reference
+    surface. Their signed normal offsets are compared with the keyed reference
+    field interpolated at the same barycentric locations. This first version
+    does not perform rigid registration and requires the research metadata
+    sidecar; it is not a production keyfile format.
+    """
+    candidate_vertices, candidate_faces = _validate_mesh(candidate_vertices, candidate_faces)
+    if metadata.get("method") != "intrinsic_multiscale_surface_field_v1":
+        raise ValueError("Unsupported intrinsic-field metadata.")
+    if not isinstance(secret_key, str) or not secret_key:
+        raise ValueError("A non-empty secret key is required.")
+    if not 0.0 < float(correlation_threshold) <= 1.0:
+        raise ValueError("correlation_threshold must be in (0, 1].")
+    supplied_hash = hashlib.sha256(secret_key.encode("utf-8")).hexdigest()
+    if supplied_hash != metadata["secret_key_hash"]:
+        # Still compute the wrong-key field: a key mismatch should be measured
+        # as a negative control, not short-circuited by metadata inspection.
+        pass
+
+    reference_vertices = np.asarray(metadata["reference_vertices"], dtype=np.float64)
+    reference_faces = np.asarray(metadata["reference_faces"], dtype=np.int64)
+    reference_field, _ = generate_intrinsic_field(reference_vertices, reference_faces, secret_key)
+    reference_normals = np.asarray(metadata["reference_normals"], dtype=np.float64)
+
+    index = TriangleSurfaceIndex(reference_vertices, reference_faces)
+    projected, distances, face_ids, barycentric = index.query(candidate_vertices)
+    valid = face_ids >= 0
+    if np.count_nonzero(valid) < 3:
+        return {
+            "verdict": "INCONCLUSIVE",
+            "correlation": 0.0,
+            "valid_correspondences": int(np.count_nonzero(valid)),
+            "registration_performed": False,
+            "reason": "Too few candidate vertices could be projected to the reference surface.",
+        }
+
+    selected_faces = reference_faces[face_ids[valid]]
+    weights = barycentric[valid]
+    expected = np.sum(reference_field[selected_faces] * weights, axis=1)
+    normals = np.sum(reference_normals[selected_faces] * weights[:, :, None], axis=1)
+    normal_lengths = np.linalg.norm(normals, axis=1)
+    normals = np.divide(
+        normals, normal_lengths[:, None], out=np.zeros_like(normals),
+        where=normal_lengths[:, None] > np.finfo(float).tiny,
+    )
+    observed = np.einsum("ij,ij->i", candidate_vertices[valid] - projected[valid], normals)
+
+    expected_centered = expected - np.mean(expected)
+    observed_centered = observed - np.mean(observed)
+    denominator = float(np.linalg.norm(expected_centered) * np.linalg.norm(observed_centered))
+    correlation = (
+        float(np.dot(expected_centered, observed_centered) / denominator)
+        if denominator > np.finfo(float).tiny else 0.0
+    )
+    verdict = "MATCH" if correlation >= float(correlation_threshold) else "NO MATCH"
+    return {
+        "verdict": verdict,
+        "correlation": correlation,
+        "valid_correspondences": int(np.count_nonzero(valid)),
+        "candidate_vertex_count": int(len(candidate_vertices)),
+        "median_projection_distance": float(np.median(distances[valid])),
+        "p95_projection_distance": float(np.percentile(distances[valid], 95)),
+        "registration_performed": False,
+        "key_hash_matches": supplied_hash == metadata["secret_key_hash"],
+        "reason": (
+            "Research-only aligned surface-field correlation; no rigid registration "
+            "or adversarial validation is performed."
+        ),
+    }

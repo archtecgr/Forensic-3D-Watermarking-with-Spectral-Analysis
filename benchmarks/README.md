@@ -148,3 +148,12 @@ process, not a per-case allocation measurement. Vertex-cluster decimation is
 an explicitly approximate decimator, not quadric-error decimation. This
 runner does not make provenance, authenticity, ownership, or forensic/legal
 reliability claims.
+
+
+### Latest real-mesh pilot report
+
+The 2026-12-29 unified A/B/C pilot and its limitations are documented in
+[candidate-benchmark-real-mesh-2026-12-29.md](candidate-benchmark-real-mesh-2026-12-29.md).
+The benchmark found reliable exact-marked and subdivision controls on the
+connected meshes, but decimation, smoothing and scanner-like noise remain
+major weaknesses. No production settings were changed.

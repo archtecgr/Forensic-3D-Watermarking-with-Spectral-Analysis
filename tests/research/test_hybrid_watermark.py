@@ -57,3 +57,26 @@ def test_hybrid_watermark_returns_inconclusive_for_changed_topology():
         subdivided_vertices, subdivided_faces, metadata, "hybrid-topology-key"
     )
     assert result["verdict"] == "INCONCLUSIVE"
+
+
+
+def test_hybrid_watermark_wrong_key_panel_raw_scores_remain_below_comparator():
+    vertices, faces = generate_sphere(radius=1.0, segments=16, rings=10)
+    vertices = vertices * np.array([1.3, 0.9, 0.7])
+    vertices += np.random.default_rng(20261229).normal(
+        0.0, 0.003, size=vertices.shape
+    )
+    marked, metadata = embed_hybrid_watermark(
+        vertices, faces, "hybrid-panel-owner", num_coefficients=8
+    )
+    results = [
+        detect_hybrid_watermark(
+            marked, faces, metadata, f"hybrid-independent-wrong-{i:02d}"
+        )
+        for i in range(24)
+    ]
+
+    assert all(result["verdict"] == "NO MATCH" for result in results)
+    assert max(result["spectral_correlation"] for result in results) < 0.70
+    assert max(result["patch_correlation"] for result in results) < 0.70
+    assert max(result["combined_correlation"] for result in results) < 0.70

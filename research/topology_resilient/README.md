@@ -267,3 +267,57 @@ subdivision transfer at retained vertices, vertex-reordering invariance,
 disconnected and degenerate input rejection, scale covariance, and a zero-cotangent-edge connectivity case. These are
 unit-level numerical checks only; they do not establish Candidate D
 watermark robustness.
+
+
+## Candidate D0: PCA-region heat descriptors
+
+Candidate D now has an initial descriptor feasibility implementation:
+
+- `heat_method.py` computes approximate geodesic distance using a cotangent
+  FEM heat solve and a Poisson recovery solve. It accepts either discrete
+  source vertices or a nonnegative distributed source density.
+- `heat_descriptor.py` defines six area-weighted PCA-extremal source regions,
+  computes an area-normalized heat-distance field, and compares fields by
+  bidirectional area-weighted surface sampling and closest-triangle projection.
+- The PCA anchor frame is extrinsic, not fully intrinsic. Near-degenerate
+  principal spectra are rejected explicitly rather than resolved by unstable
+  axis choices. The geodesic field itself is intrinsic.
+- Comparison reports both directional coverage values and correlations.
+  The conservative score is withheld unless both directions have at least
+  80% of samples within the configured projection-distance gate.
+- No rigid registration is performed; the reference and candidate are assumed
+  aligned. This is a descriptor-transfer experiment, not watermark embedding
+  or detection.
+
+Run the unit tests:
+
+```bash
+python -m pytest -q tests/research/test_heat_method.py tests/research/test_heat_descriptor.py
+```
+
+Run the real-mesh D0 panel:
+
+```bash
+python benchmarks/run_candidate_d0_descriptor.py \
+  --input-dir /path/to/real_mesh_inventory \
+  --out candidate-d0-results \
+  --objects 3 5 10
+```
+
+The runner records vertex permutation, linear subdivision, Gaussian noise,
+Taubin smoothing, vertex-cluster decimation, and a one-sided crop. It emits
+JSON and CSV. The vertex-cluster decimator is a controlled approximation, not
+quadric-error decimation. Linear subdivision is not an independent remeshing
+algorithm.
+
+The initial local panel on uploaded Objects 03, 05, and 10 found descriptor
+correlations of approximately 0.929–0.945 after linear subdivision,
+0.99999 or higher under the tested Gaussian noise, 0.9998 or higher after
+Taubin smoothing, and 0.966–0.994 after vertex-cluster decimation up to 70%.
+These are descriptor-transfer correlations, not watermark detection rates.
+At 70% decimation, bidirectional coverage declined to approximately 0.85–0.90.
+A 50% one-sided crop reduced reference-to-candidate coverage to approximately
+0.50; the conservative descriptor score was correctly withheld as
+INCONCLUSIVE. The panel is exploratory and does not include independent
+remeshing algorithms, rigid registration, adversarial editing, or a held-out
+object population.

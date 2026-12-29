@@ -80,6 +80,15 @@ def embed_hybrid_watermark(
         raise RuntimeError("The orthogonalized spatial channel has no usable variation.")
     patch_field = patch_field / patch_peak
 
+    # Equalize the two channels' area-weighted RMS energy before combining.
+    # This keeps the local channel from becoming a weak passenger signal.
+    spectral_rms = float(np.sqrt(np.sum(mass * spectral_field ** 2) / np.sum(mass)))
+    patch_rms = float(np.sqrt(np.sum(mass * patch_field ** 2) / np.sum(mass)))
+    if spectral_rms <= np.finfo(float).tiny or patch_rms <= np.finfo(float).tiny:
+        raise RuntimeError("A hybrid channel has no measurable weighted energy.")
+    patch_balance = spectral_rms / patch_rms
+    patch_field = patch_field * patch_balance
+
     combined_field = spectral_field + patch_field
     combined_peak = float(np.max(np.abs(combined_field)))
     if combined_peak <= np.finfo(float).tiny:
@@ -106,6 +115,9 @@ def embed_hybrid_watermark(
         "vertex_mass": mass.copy(),
         "spectral_field": spectral_field.copy(),
         "patch_field": patch_field.copy(),
+        "patch_balance": float(patch_balance),
+        "spectral_weighted_rms": spectral_rms,
+        "patch_weighted_rms_before_balance": patch_rms,
         "combined_field": combined_field.copy(),
         "patch_info": patch_info,
         "spectral_patch_inner_product": float(
@@ -172,6 +184,9 @@ def detect_hybrid_watermark(
     patch_field -= float(np.sum(mass * patch_field) / np.sum(mass))
     patch_peak = float(np.max(np.abs(patch_field)))
     patch_field /= max(patch_peak, np.finfo(float).tiny)
+    spectral_rms = float(np.sqrt(np.sum(mass * spectral_field ** 2) / np.sum(mass)))
+    patch_rms = float(np.sqrt(np.sum(mass * patch_field ** 2) / np.sum(mass)))
+    patch_field *= spectral_rms / max(patch_rms, np.finfo(float).tiny)
     combined_field = spectral_field + patch_field
     combined_field /= max(float(np.max(np.abs(combined_field))), np.finfo(float).tiny)
 

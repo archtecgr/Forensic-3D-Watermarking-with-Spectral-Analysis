@@ -37,7 +37,7 @@ marked_vertices, metadata = embed_intrinsic_field(
 
 result = detect_intrinsic_field(
     candidate_vertices, candidate_faces, metadata, secret_key="research-key",
-    correlation_threshold=0.70,
+    correlation_threshold=0.70, register=True,
 )
 print(result)
 ```
@@ -48,9 +48,11 @@ not be used to protect valuable or sensitive assets.
 
 ## Known limitations — do not overstate results
 
-- The detector currently assumes the candidate is already aligned. No rigid
-  registration, scale normalization, or partial-overlap hypothesis search is
-  implemented.
+- The default detector mode assumes the candidate is already aligned. An
+  explicit `register=True` research mode now applies area-weighted surface
+  normalization and multi-hypothesis surface ICP to estimate rigid pose and
+  uniform scale. Registration residual and signal correlation are reported
+  separately. Partial-overlap search is not implemented.
 - The first version explicitly rejects disconnected meshes.
 - The seed is now set-valued for tied intrinsic descriptors, and QR channel
   signs use a positive-diagonal convention. A synthetic symmetric-sphere
@@ -81,8 +83,8 @@ python -m pytest -q tests/research/test_intrinsic_field.py
 
 The tests cover deterministic field generation, exact aligned detection,
 a 24-key wrong-key score panel, vertex-order invariance on a symmetric
-synthetic sphere, unmarked controls, linear subdivision transfer, and explicit
-rejection of disconnected meshes. They are prototype
+synthetic sphere, rigid-pose and uniform-scale registration, unmarked controls,
+linear subdivision transfer, and explicit rejection of disconnected meshes. They are prototype
 regression tests, not a robustness benchmark.
 
 ## Next research tasks

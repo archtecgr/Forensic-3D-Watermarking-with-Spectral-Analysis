@@ -97,3 +97,20 @@ regression tests, not a robustness benchmark.
    noise trials on held-out source objects.
 5. Compare against the existing surface-correspondence baseline using the
    predeclared protocol in `protocol.yaml`.
+
+
+## Real-mesh pilot (2026-12-29)
+
+An exploratory local reproduction on uploaded Objects 03, 05, and 10 found
+exact marked correlations above 0.998 and a maximum raw score of 0.5701 across
+72 wrong-key controls. However, on Object 03, the default embedding amplitude
+failed all three scanner-like noise trials even at sigma = 0.001 mean-edge
+length. A small amplitude sweep showed improved noise tolerance at larger
+displacements, with a corresponding increase in geometric distortion. No
+default was changed. The sample is too small to support general robustness
+claims.
+
+See [the pilot report](candidate-a-real-mesh-pilot-2026-12-29.md) and
+[raw CSV](candidate-a-real-mesh-pilot-2026-12-29.csv). The pilot was a
+standalone local reproduction of the field and exact surface-projection
+calculations, not the production audit path or a committed benchmark runner.

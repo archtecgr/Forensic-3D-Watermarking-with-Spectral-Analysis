@@ -224,7 +224,12 @@ def _distortion(reference, candidate, reference_faces, candidate_faces=None,
         "rms_over_mean_edge": None,
         "peak_over_mean_edge": None,
     }
-    if reference.shape == candidate.shape:
+    same_indexed_topology = (
+        reference.shape == candidate.shape
+        and np.asarray(reference_faces).shape == candidate_faces.shape
+        and np.array_equal(reference_faces, candidate_faces)
+    )
+    if same_indexed_topology:
         displacement = np.linalg.norm(candidate - reference, axis=1)
         result.update({
             "rms_vertex_displacement": float(np.sqrt(np.mean(displacement ** 2))),
@@ -237,6 +242,32 @@ def _distortion(reference, candidate, reference_faces, candidate_faces=None,
         sample_count=sample_count, seed=seed,
     ))
     return result
+
+
+_DISTORTION_FIELDS = (
+    "rms_vertex_displacement", "peak_vertex_displacement",
+    "rms_over_mean_edge", "peak_over_mean_edge",
+    "geometry_metric_sample_count", "geometry_metric_seed",
+    "geometry_reference_mean_edge_length", "geometry_same_indexed_topology",
+    "rms_normal_displacement", "max_abs_normal_displacement",
+    "rms_normal_displacement_over_mean_edge",
+    "max_abs_normal_displacement_over_mean_edge",
+    "normal_displacement_valid_vertex_count",
+    "symmetric_surface_distance_rms", "symmetric_surface_distance_p95",
+    "symmetric_surface_distance_rms_over_mean_edge",
+    "symmetric_surface_distance_p95_over_mean_edge",
+    "normal_deviation_median_degrees", "normal_deviation_p95_degrees",
+    "surface_area_relative_change", "volume_relative_change",
+    "volume_metric_available", "reference_mesh_validity",
+    "candidate_mesh_validity",
+)
+
+
+def _empty_distortion():
+    fields = _DISTORTION_FIELDS
+    values = {field: None for field in fields}
+    values.update({f"embedding_{field}": None for field in fields})
+    return values
 
 
 def _combined_distortion(source_v, source_f, marked_v, candidate_v, candidate_f,
@@ -465,12 +496,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                                 )},
                                 embed_seconds, 0.0, len(source_v), len(source_f),
                                 None, None,
-                                {
-                                    "rms_vertex_displacement": None,
-                                    "peak_vertex_displacement": None,
-                                    "rms_over_mean_edge": None,
-                                    "peak_over_mean_edge": None,
-                                },
+                                _empty_distortion(),
                             )
                             object_rows.append(row)
                             continue

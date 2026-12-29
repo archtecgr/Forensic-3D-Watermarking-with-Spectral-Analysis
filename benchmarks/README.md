@@ -197,3 +197,33 @@ python -m pytest -q tests/research/test_geometry_fidelity.py tests/research/test
 These metrics do not define acceptance tolerances. Domain-specific geometric
 limits must be predeclared against scan repeatability and intended conservation
 or metrology use before any watermark amplitude is promoted.
+
+
+
+## Reproducible amplitude and geometric-fidelity sweep
+
+To run the full six-process comparison (Candidates A/B/C at safety divisors
+1000 and 250) on Objects 03, 05, and 10 with 20 repeats per noise level:
+
+```bash
+python benchmarks/run_amplitude_fidelity_sweep.py \
+  --input-dir /path/to/real_mesh_inventory \
+  --out amplitude-fidelity-results
+```
+
+The orchestration script runs each candidate/divisor pair in a fresh process
+with the same seed and transformation suite. It writes one combined
+`amplitude-fidelity-sweep.csv` and `amplitude-fidelity-sweep.json`, plus
+individual candidate-run folders and stdout/stderr logs. The JSON summary
+compares exact-marked controls, embedding distortion, noise verdicts and
+surface-distance estimates by noise level, Taubin-5 outcomes, and decimation
+outcomes. Defaults are Objects 03, 05, and 10; divisors 1000 and 250; and
+20 repeats per noise level. The runner does not promote an amplitude or
+change production settings.
+
+The sweep requires the input files `object_03.obj`, `object_05.obj`, and
+`object_10.obj` (or the corresponding files for any explicitly selected
+object IDs). Use the same curated mesh set for every run. Results remain
+exploratory: the 0.70 comparator is not calibrated for Candidates B/C, and
+geometric-fidelity estimates are not conservation or metrology acceptance
+limits.

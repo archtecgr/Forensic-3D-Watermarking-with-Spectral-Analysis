@@ -215,3 +215,14 @@ area-weighted samples per comparison and one deterministic transformation
 seed per case; it is an exploratory pilot, not a repeated-trial statistical
 study. Raw JSON/CSV are retained as local experiment artifacts and can be
 regenerated with the documented command.
+
+
+## 11. D0.1 implementation and pilot (2026-12-29)
+
+D0.1 adds an intrinsic-Delaunay cotangent heat operator, a separately measured PCA/surface-ICP registration path, unrelated-object controls, and an optional VTK quadric-error edge-collapse decimation baseline. The intrinsic operator flips non-Delaunay interior edges using intrinsic lengths obtained by unfolding adjacent triangles; it does not change the original embedded vertex positions.
+
+On Objects 03, 05, and 10, same-surface correlations between cotangent and intrinsic-Delaunay descriptors were 0.999981–0.999994. This gives no evidence that the intrinsic-Delaunay variant improves descriptor transfer on this small panel. A known rigid-pose/translation/uniform-scale test produced approximately 1.0 descriptor correlation and full bidirectional coverage. Three unrelated-object controls produced only 0–1% bidirectional coverage, so conservative correlations were withheld rather than treating missing overlap as a match or a rejection.
+
+An independent vtkQuadricDecimation edge-collapse experiment at 50% face reduction produced conservative descriptor correlations of 0.9837, 0.9898, and 0.9732 for Objects 03, 05, and 10, respectively, with full bidirectional coverage. This screen used 300 deterministic samples and exact closest-triangle surface projection. It is an encouraging single-setting pilot, not a robustness estimate.
+
+The full local suite passed 85 tests. D0 remains open: no independent isotropic remeshing/reconstruction, repeated-seed confidence intervals, held-out object panel, or watermark embedding/detection has been completed. The cotangent operator remains the baseline; intrinsic-Delaunay remains an alternative research operator. D1/D2 remain blocked. See benchmarks/candidate-d0.1-pilot-2026-12-29.md for methods and limitations.

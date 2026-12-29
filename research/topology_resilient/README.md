@@ -223,3 +223,19 @@ mesh validity. The runner records source-to-marked embedding metrics separately
 from marked-to-transformed metrics. These measurements do not set a safe
 distortion budget; domain-specific limits and held-out validation remain open.
 See [the updated assessment](geometric-fidelity-assessment-2026-12-29.md).
+
+
+## Candidate D: heat-method intrinsic fields with distributed redundancy
+
+Candidate D is the next architecture hypothesis, documented in
+[candidate-d-architecture.md](candidate-d-architecture.md). It investigates
+heat-method geodesic fields from area-weighted source regions, continuous
+surface sampling, and (only after the representation passes) redundant
+multi-channel embedding with error-correcting codes.
+
+The first milestone is D0: test whether the unmarked intrinsic descriptors
+transfer more consistently across subdivision, remeshing, decimation, and
+sampling noise than the graph-geodesic descriptors used by A and B. No
+watermark embedding or production integration is authorized until this
+representation test passes. The heat method is a numerical geodesic tool, not
+a guarantee of watermark robustness.

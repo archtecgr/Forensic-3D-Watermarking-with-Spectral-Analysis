@@ -239,3 +239,31 @@ sampling noise than the graph-geodesic descriptors used by A and B. No
 watermark embedding or production integration is authorized until this
 representation test passes. The heat method is a numerical geodesic tool, not
 a guarantee of watermark robustness.
+
+
+### Candidate D0 implementation: heat-method distance primitive
+
+Module: `heat_method.py`
+
+The first isolated building block is implemented. It assembles a cotangent
+FEM stiffness matrix and lumped area mass matrix, diffuses an area-weighted
+source distribution, normalizes the negative heat gradient, and recovers an
+approximate distance through a Poisson solve. The heat time is scaled by the
+squared mean edge length.
+
+The primitive currently accepts a set of source vertices on a connected,
+non-degenerate triangle mesh. It does not yet select remeshing-stable source
+regions, sample continuous fields, perform cross-mesh registration, embed a
+watermark, or detect one. Disconnected meshes are rejected explicitly.
+
+Run its focused tests with:
+
+```bash
+python -m pytest -q tests/research/test_heat_method.py
+```
+
+The six initial tests cover an analytic sphere-distance comparison,
+subdivision transfer at retained vertices, vertex-reordering invariance,
+disconnected and degenerate input rejection, and scale covariance. These are
+unit-level numerical checks only; they do not establish Candidate D
+watermark robustness.

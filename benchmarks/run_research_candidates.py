@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from mesh_io import load_mesh
-from spectral_engine import compute_average_edge_length, compute_vertex_normals
+from spectral_engine import compute_average_edge_length
 from research.topology_resilient.intrinsic_field import (
     embed_intrinsic_field,
     detect_intrinsic_field,
@@ -324,6 +324,11 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed):
                             rigid, source_f, metadata, key,
                             source_v, source_f, marked_v, embed_seconds,
                         )
+                        for metric in (
+                            "rms_vertex_displacement", "peak_vertex_displacement",
+                            "rms_over_mean_edge", "peak_over_mean_edge",
+                        ):
+                            rigid_row[metric] = None
                         object_rows.append(rigid_row)
                     else:
                         object_rows.append(_row(
@@ -427,7 +432,7 @@ def main():
     parser.add_argument("--input-dir", required=True, help="Directory containing object_01.obj ... object_11.obj")
     parser.add_argument("--out", required=True, help="Output directory for CSV and JSON")
     parser.add_argument("--objects", default="1,2,3,4,5,6,7,8,9,10,11")
-    parser.add_argument("--noise-repeats", type=int, default=5)
+    parser.add_argument("--noise-repeats", type=int, default=20)
     parser.add_argument("--seed", type=int, default=20261229)
     args = parser.parse_args()
     if args.noise_repeats < 1 or args.noise_repeats > 100:

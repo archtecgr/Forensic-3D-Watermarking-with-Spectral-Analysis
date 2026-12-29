@@ -126,12 +126,29 @@ def generate_intrinsic_field(
     coefficients = rng.standard_normal(len(centers))
     coefficients /= max(float(np.linalg.norm(coefficients)), np.finfo(float).tiny)
 
-    field = np.zeros(len(vertices), dtype=np.float64)
-    for coefficient, center, width in zip(coefficients, centers, widths):
-        z = (coordinate - center) / width
-        field += coefficient * np.exp(-0.5 * z * z)
-
+    # Orthogonalize the sampled radial features in the area-weighted
+    # inner product before applying the key-derived coefficients. The former
+    # direct Gaussian sum had a low effective rank and produced wrong-key
+    # correlations above the frozen 0.70 gate.
     mass = compute_vertex_mass(vertices, faces)
+    if np.any(mass <= 0.0) or not np.isfinite(mass).all():
+        raise ValueError("The mesh must have finite positive vertex masses.")
+    basis = np.empty((len(vertices), len(centers)), dtype=np.float64)
+    for column, (center, width) in enumerate(zip(centers, widths)):
+        z = (coordinate - center) / width
+        basis[:, column] = np.exp(-0.5 * z * z)
+        weighted_mean = float(np.sum(mass * basis[:, column]) / np.sum(mass))
+        basis[:, column] -= weighted_mean
+
+    weighted_basis = np.sqrt(mass)[:, None] * basis
+    q, r = np.linalg.qr(weighted_basis, mode="reduced")
+    diagonal = np.abs(np.diag(r))
+    if len(diagonal) != len(centers) or np.any(
+        diagonal <= np.finfo(float).eps * max(float(diagonal.max()), 1.0)
+    ):
+        raise RuntimeError("The intrinsic radial feature basis is rank deficient.")
+    orthogonal_basis = q / np.sqrt(mass)[:, None]
+    field = orthogonal_basis @ coefficients
     weighted_mean = float(np.sum(mass * field) / np.sum(mass))
     field -= weighted_mean
     peak = float(np.max(np.abs(field)))

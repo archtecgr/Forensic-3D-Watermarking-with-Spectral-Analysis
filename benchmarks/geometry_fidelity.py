@@ -1,8 +1,10 @@
 """Research-only geometric-fidelity metrics for triangle meshes.
 
-Surface distances are estimated with deterministic area-weighted samples and
-nearest-neighbour queries. They are sampling estimates, not exact Hausdorff
-distances. No mesh repair is performed.
+Surface integrals use deterministic area-weighted samples. Each sample is
+projected to the exact closest triangle using TriangleSurfaceIndex, so the
+reported surface distances are Monte-Carlo estimates of symmetric surface
+RMS/p95 distances, not sampled-point nearest-neighbour distances or exact
+continuous Hausdorff distances. No mesh repair is performed.
 """
 from __future__ import annotations
 

@@ -289,7 +289,7 @@ def _evaluate(object_id, method, case, category, candidate_v, candidate_f,
     )
 
 
-def run(input_dir, output_dir, object_ids, noise_repeats, seed):
+def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS):
     input_dir = Path(input_dir)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -309,7 +309,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed):
                 _transform_cases(source_v, source_f, seed + object_id, noise_repeats)
             )
 
-            for method in METHODS:
+            for method in methods:
                 try:
                     marked_v, metadata, embed_seconds = _embed(
                         method, source_v, source_f, key
@@ -417,14 +417,14 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed):
                 "error": f"{type(exc).__name__}: {exc}",
             })
 
-        _write_outputs(output_dir, rows, summaries)
+        _write_outputs(output_dir, rows, summaries, methods)
         print(f"Object {object_id:02d}: {summaries[-1]['status']}", flush=True)
 
-    _write_outputs(output_dir, rows, summaries)
+    _write_outputs(output_dir, rows, summaries, methods)
     return rows, summaries
 
 
-def _write_outputs(output_dir, rows, summaries):
+def _write_outputs(output_dir, rows, summaries, methods):
     if rows:
         with (output_dir / "candidate-benchmark.csv").open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -437,7 +437,7 @@ def _write_outputs(output_dir, rows, summaries):
             "0.70 is an exploratory comparator. Candidate B and C scores are "
             "not calibrated against the production detector."
         ),
-        "methods": list(METHODS),
+        "methods": list(methods),
         "rows": len(rows),
         "completed_objects": sum(item["status"] == "completed" for item in summaries),
         "failed_objects": sum(item["status"] == "error" for item in summaries),
@@ -450,7 +450,7 @@ def _write_outputs(output_dir, rows, summaries):
                 )
                 for verdict in ("MATCH", "NO MATCH", "INCONCLUSIVE", "ERROR")
             }
-            for method in METHODS
+            for method in methods
         },
         "evaluation_metrics": {
             method: {
@@ -506,19 +506,27 @@ def main():
     parser.add_argument("--objects", default="1,2,3,4,5,6,7,8,9,10,11")
     parser.add_argument("--noise-repeats", type=int, default=20)
     parser.add_argument("--seed", type=int, default=20261229)
+    parser.add_argument(
+        "--methods", default="A,B,C",
+        help="Comma-separated candidates. Run one candidate per process to limit native allocator accumulation.",
+    )
     args = parser.parse_args()
     if args.noise_repeats < 1 or args.noise_repeats > 100:
         parser.error("--noise-repeats must be between 1 and 100")
     object_ids = [int(value) for value in args.objects.split(",") if value.strip()]
     if not object_ids or any(value < 1 or value > 11 for value in object_ids):
         parser.error("--objects must contain IDs between 1 and 11")
+    methods = [value.strip().upper() for value in args.methods.split(",") if value.strip()]
+    if not methods or any(value not in METHODS for value in methods) or len(set(methods)) != len(methods):
+        parser.error("--methods must contain unique values from A,B,C")
     rows, summaries = run(
-        args.input_dir, args.out, object_ids, args.noise_repeats, args.seed
+        args.input_dir, args.out, object_ids, args.noise_repeats, args.seed, methods
     )
     print(json.dumps({
         "rows": len(rows),
         "completed_objects": sum(item["status"] == "completed" for item in summaries),
         "failed_objects": sum(item["status"] == "error" for item in summaries),
+        "methods": methods,
         "output": str(Path(args.out).resolve()),
     }, indent=2))
     if not rows or all(item["status"] == "error" for item in summaries):

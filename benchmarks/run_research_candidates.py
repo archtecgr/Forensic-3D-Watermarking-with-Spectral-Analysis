@@ -305,15 +305,17 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
             source_f = np.asarray(faces, dtype=np.int64)
             object_rows = []
             key = f"topology-resilient-research-{seed}-object-{object_id:02d}"
-            transformations = list(
-                _transform_cases(source_v, source_f, seed + object_id, noise_repeats)
-            )
+            transformations = None
 
             for method in methods:
                 try:
                     marked_v, metadata, embed_seconds = _embed(
                         method, source_v, source_f, key
                     )
+                    if transformations is None:
+                        transformations = list(
+                            _transform_cases(source_v, source_f, seed + object_id, noise_repeats)
+                        )
                     baseline = _evaluate(
                         object_id, method, "exact_marked", "positive",
                         marked_v, source_f, metadata, key,
@@ -372,7 +374,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                             _distortion(marked_v, marked_v, source_f),
                         ))
 
-                    for case, candidate_v, candidate_f, category in transformations:
+                    for case, candidate_v, candidate_f, category in (transformations or []):
                         try:
                             row = _evaluate(
                                 object_id, method, case, category,

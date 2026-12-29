@@ -484,7 +484,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
     return rows, summaries
 
 
-def _write_outputs(output_dir, rows, summaries, methods):
+def _write_outputs(output_dir, rows, summaries, methods=METHODS):
     if rows:
         with (output_dir / "candidate-benchmark.csv").open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -550,7 +550,7 @@ def _write_outputs(output_dir, rows, summaries, methods):
                     for row in rows
                 ),
             }
-            for method in METHODS
+            for method in methods
         },
         "rows_data": rows,
     }

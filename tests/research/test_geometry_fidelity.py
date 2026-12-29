@@ -2,11 +2,10 @@ import numpy as np
 import trimesh
 
 from benchmarks.geometry_fidelity import measure_geometric_fidelity
-from generate_test_mesh import generate_sphere
-
 
 def test_identical_mesh_has_zero_geometric_change_and_deterministic_metrics():
-    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    mesh = trimesh.creation.icosphere(subdivisions=2, radius=1.0)
+    vertices, faces = mesh.vertices, mesh.faces
     first = measure_geometric_fidelity(
         vertices, faces, vertices.copy(), faces.copy(), sample_count=1200, seed=7
     )
@@ -52,7 +51,8 @@ def test_planar_normal_offset_is_measured_and_open_mesh_volume_is_unavailable():
 
 
 def test_uniform_scale_reports_expected_area_and_watertight_volume_change():
-    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    mesh = trimesh.creation.icosphere(subdivisions=2, radius=1.0)
+    vertices, faces = mesh.vertices, mesh.faces
     scale = 1.1
     result = measure_geometric_fidelity(
         vertices, faces, vertices * scale, faces, sample_count=1500, seed=13
@@ -82,7 +82,8 @@ def test_changed_tessellation_uses_surface_metrics_without_vertex_correspondence
 
 
 def test_invalid_sample_count_is_rejected():
-    vertices, faces = generate_sphere(radius=1.0, segments=10, rings=6)
+    mesh = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+    vertices, faces = mesh.vertices, mesh.faces
     try:
         measure_geometric_fidelity(
             vertices, faces, vertices, faces, sample_count=10

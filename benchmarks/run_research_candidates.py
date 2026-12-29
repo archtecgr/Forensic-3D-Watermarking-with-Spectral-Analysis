@@ -165,14 +165,14 @@ def _transform_cases(vertices, faces, seed, noise_repeats):
             )
 
 
-def _embed(method, vertices, faces, key):
+def _embed(method, vertices, faces, key, safety_divisor=1000.0):
     started = time.perf_counter()
     if method == "A":
-        marked, metadata = embed_intrinsic_field(vertices, faces, key)
+        marked, metadata = embed_intrinsic_field(vertices, faces, key, safety_divisor=safety_divisor)
     elif method == "B":
-        marked, metadata = embed_local_patch_signature(vertices, faces, key)
+        marked, metadata = embed_local_patch_signature(vertices, faces, key, safety_divisor=safety_divisor)
     elif method == "C":
-        marked, metadata = embed_hybrid_watermark(vertices, faces, key)
+        marked, metadata = embed_hybrid_watermark(vertices, faces, key, safety_divisor=safety_divisor)
     else:
         raise ValueError(f"Unknown candidate: {method}")
     return marked, metadata, time.perf_counter() - started
@@ -373,7 +373,7 @@ def _evaluate(object_id, method, case, category, candidate_v, candidate_f,
     )
 
 
-def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS):
+def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS, safety_divisor=1000.0):
     input_dir = Path(input_dir)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -407,7 +407,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                     continue
                 try:
                     marked_v, metadata, embed_seconds = _embed(
-                        method, source_v, source_f, key
+                        method, source_v, source_f, key, safety_divisor=safety_divisor
                     )
                     if transformations is None:
                         if len(source_v) > 25000:
@@ -529,6 +529,8 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                         error=None if disconnected else f"{type(exc).__name__}: {exc}",
                     ))
 
+            for row in object_rows:
+                row["safety_divisor"] = safety_divisor
             rows.extend(object_rows)
             summaries.append({
                 "object_id": object_id,
@@ -548,14 +550,14 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                 "error": f"{type(exc).__name__}: {exc}",
             })
 
-        _write_outputs(output_dir, rows, summaries, methods)
+        _write_outputs(output_dir, rows, summaries, methods, safety_divisor)
         print(f"Object {object_id:02d}: {summaries[-1]['status']}", flush=True)
 
-    _write_outputs(output_dir, rows, summaries, methods)
+    _write_outputs(output_dir, rows, summaries, methods, safety_divisor)
     return rows, summaries
 
 
-def _write_outputs(output_dir, rows, summaries, methods=METHODS):
+def _write_outputs(output_dir, rows, summaries, methods=METHODS, safety_divisor=1000.0):
     if rows:
         with (output_dir / "candidate-benchmark.csv").open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -569,6 +571,7 @@ def _write_outputs(output_dir, rows, summaries, methods=METHODS):
             "not calibrated against the production detector."
         ),
         "methods": list(methods),
+        "safety_divisor": safety_divisor,
         "rows": len(rows),
         "completed_objects": sum(item["status"] == "completed" for item in summaries),
         "failed_objects": sum(item["status"] == "error" for item in summaries),
@@ -637,11 +640,15 @@ def main():
     parser.add_argument("--objects", default="1,2,3,4,5,6,7,8,9,10,11")
     parser.add_argument("--noise-repeats", type=int, default=20)
     parser.add_argument("--seed", type=int, default=20261229)
+    parser.add_argument("--safety-divisor", type=float, default=1000.0,
+                        help="Watermark amplitude divisor; lower values embed a stronger signal.")
     parser.add_argument(
         "--methods", default="A,B,C",
         help="Comma-separated candidates. Run one candidate per process to limit native allocator accumulation.",
     )
     args = parser.parse_args()
+    if not math.isfinite(args.safety_divisor) or args.safety_divisor < 1.0:
+        parser.error("--safety-divisor must be finite and at least 1")
     if args.noise_repeats < 1 or args.noise_repeats > 100:
         parser.error("--noise-repeats must be between 1 and 100")
     object_ids = [int(value) for value in args.objects.split(",") if value.strip()]
@@ -651,13 +658,15 @@ def main():
     if not methods or any(value not in METHODS for value in methods) or len(set(methods)) != len(methods):
         parser.error("--methods must contain unique values from A,B,C")
     rows, summaries = run(
-        args.input_dir, args.out, object_ids, args.noise_repeats, args.seed, methods
+        args.input_dir, args.out, object_ids, args.noise_repeats, args.seed, methods,
+        safety_divisor=args.safety_divisor,
     )
     print(json.dumps({
         "rows": len(rows),
         "completed_objects": sum(item["status"] == "completed" for item in summaries),
         "failed_objects": sum(item["status"] == "error" for item in summaries),
         "methods": methods,
+        "safety_divisor": args.safety_divisor,
         "output": str(Path(args.out).resolve()),
     }, indent=2))
     if not rows or all(item["status"] == "error" for item in summaries):

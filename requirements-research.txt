@@ -1,0 +1,2 @@
+# Optional research-only dependency for independent quadric-error decimation.
+vtk>=9.2

@@ -76,6 +76,27 @@ def test_research_candidate_benchmark_handles_platforms_without_resource(monkeyp
 
 
 
+
+def test_candidate_benchmark_forwards_safety_divisor_to_each_embedding(monkeypatch):
+    captured = {}
+
+    def fake_embed(vertices, faces, key, safety_divisor=1000.0):
+        captured["safety_divisor"] = safety_divisor
+        return np.asarray(vertices).copy(), {"ok": True}
+
+    monkeypatch.setattr(benchmark, "embed_intrinsic_field", fake_embed)
+    monkeypatch.setattr(benchmark, "embed_local_patch_signature", fake_embed)
+    monkeypatch.setattr(benchmark, "embed_hybrid_watermark", fake_embed)
+    vertices, faces = generate_sphere(radius=1.0, segments=8, rings=5)
+
+    for method in METHODS:
+        _, metadata, _ = benchmark._embed(
+            method, vertices, faces, "test-key", safety_divisor=250.0
+        )
+        assert metadata == {"ok": True}
+        assert captured["safety_divisor"] == 250.0
+
+
 def test_candidate_benchmark_reports_embedding_and_surface_fidelity():
     vertices, faces = generate_sphere(radius=1.0, segments=12, rings=7)
     marked = vertices * 1.001

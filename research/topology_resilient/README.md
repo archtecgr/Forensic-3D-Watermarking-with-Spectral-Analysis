@@ -139,3 +139,18 @@ removal. It is not a production keyfile or forensic method.
 Candidate B tests are in `tests/research/test_local_patch.py`; they cover
 determinism, exact/negative controls, linear subdivision, disconnected-mesh
 rejection, and vertex-order permutation on a symmetric synthetic sphere.
+
+
+### Candidate B real-mesh pilot
+
+A local exploratory reproduction on Objects 03, 05, and 10 produced exact
+marked correlations above 0.998 and a maximum raw score of 0.3843 across 72
+wrong-key controls. Linear subdivision preserved the signal, but smoothing,
+vertex-cluster decimation, and sigma = 0.001 mean-edge Gaussian noise reduced
+the Object 03 score far below 0.70. Candidate B therefore does not yet solve
+the robustness problem and is not a replacement for Candidate A or a
+production method.
+
+See [Candidate B pilot report](candidate-b-real-mesh-pilot-2026-12-29.md) and
+[raw CSV](candidate-b-real-mesh-pilot-2026-12-29.csv). As with Candidate A,
+this was a standalone local reproduction, not a production audit.

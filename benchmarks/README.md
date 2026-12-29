@@ -106,3 +106,38 @@ records the current Object 03 results and the larger fragmented-mesh v3
 permutation checks. The new path passes the subdivision probe and improves
 single-seed scanner-like noise tolerance in this mesh, but does not recover the
 signal after the tested decimation or smoothing. Cropping remains inconclusive.
+
+
+## Unified research-candidate benchmark (A/B/C)
+
+Run the research-only candidates against the same uploaded OBJ meshes:
+
+```bash
+python benchmarks/run_research_candidates.py \
+  --input-dir /path/to/real_mesh_inventory \
+  --out /path/to/candidate-benchmark-results \
+  --objects 1,2,3,4,5,6,7,8,9,10,11 \
+  --noise-repeats 20
+```
+
+Expected input names are `object_01.obj` through `object_11.obj`. The runner
+writes `candidate-benchmark.csv` and `candidate-benchmark.json`, with
+per-object progress persisted after each mesh. The CSV records exact marked,
+unmarked, wrong-key, pose, linear subdivision, vertex-cluster decimation,
+Taubin smoothing, and repeated Gaussian-noise cases, plus embedding/detection
+runtime, candidate sizes, geometric displacement, and process peak RSS.
+
+Candidate A has an opt-in rigid/uniform-scale registration case. Candidate B
+and C do not yet implement registration, so those rows are explicitly
+INCONCLUSIVE. Candidate C currently requires unchanged indexed topology and
+therefore reports INCONCLUSIVE for topology-changing transformations. A/B
+require connected meshes; fragmented inputs are recorded as setup errors
+rather than silently repaired.
+
+The 0.70 value is retained as a fixed exploratory comparator. It is not
+calibrated for Candidate B or C and must not be interpreted as a validated
+decision threshold. Process peak RSS is a high-water mark for the whole Python
+process, not a per-case allocation measurement. Vertex-cluster decimation is
+an explicitly approximate decimator, not quadric-error decimation. This
+runner does not make provenance, authenticity, ownership, or forensic/legal
+reliability claims.

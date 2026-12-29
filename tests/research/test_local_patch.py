@@ -86,3 +86,27 @@ def test_local_patch_field_is_invariant_to_vertex_reordering_on_symmetric_mesh()
         vertices[permutation], inverse[faces], "patch-permutation-key"
     )
     assert np.allclose(reordered, original[permutation], rtol=1e-8, atol=1e-8)
+
+
+
+def test_local_patch_signature_separates_a_wrong_key_panel():
+    vertices, faces = generate_sphere(radius=1.0, segments=18, rings=12)
+    vertices = vertices * np.array([1.3, 0.9, 0.7])
+    vertices += np.random.default_rng(20261229).normal(
+        0.0, 0.004, size=vertices.shape
+    )
+    marked, metadata = embed_local_patch_signature(
+        vertices, faces, "local-patch-panel-owner"
+    )
+    owner = detect_local_patch_signature(
+        marked, faces, metadata, "local-patch-panel-owner"
+    )
+    wrong_scores = [
+        detect_local_patch_signature(
+            marked, faces, metadata, f"local-patch-wrong-key-{i:02d}"
+        )["correlation"]
+        for i in range(24)
+    ]
+
+    assert owner["correlation"] >= 0.70
+    assert max(wrong_scores) < 0.70, wrong_scores

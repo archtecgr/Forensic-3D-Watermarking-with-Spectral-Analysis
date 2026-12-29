@@ -175,3 +175,16 @@ Current limitations:
   validation has been completed.
 
 Tests are in `tests/research/test_hybrid_watermark.py`.
+
+
+### Candidate C pilot
+
+On uploaded Object 03, the balanced hybrid produced exact spectral, patch, and
+combined correlations of 1.000, 0.707, and 1.000. In scanner-like noise trials,
+the spectral channel remained high, but the patch and combined scores fell
+below the 0.70 exploratory comparator; the conservative detector therefore
+returns INCONCLUSIVE. Taubin smoothing suppressed all measured channels below
+the comparator. The hybrid score is not calibrated to the production detector.
+
+See [Candidate C pilot report](candidate-c-hybrid-pilot-2026-12-29.md) and
+[raw CSV](candidate-c-hybrid-pilot-2026-12-29.csv).

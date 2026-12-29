@@ -253,14 +253,29 @@ _DISTORTION_FIELDS = (
     "rms_normal_displacement_over_mean_edge",
     "max_abs_normal_displacement_over_mean_edge",
     "normal_displacement_valid_vertex_count",
+    "reference_to_candidate_surface_distance_rms",
+    "reference_to_candidate_surface_distance_p95",
+    "reference_to_candidate_surface_distance_max",
+    "reference_to_candidate_surface_distance_rms_over_mean_edge",
+    "reference_to_candidate_surface_distance_p95_over_mean_edge",
+    "reference_to_candidate_surface_distance_max_over_mean_edge",
+    "candidate_to_reference_surface_distance_rms",
+    "candidate_to_reference_surface_distance_p95",
+    "candidate_to_reference_surface_distance_max",
+    "candidate_to_reference_surface_distance_rms_over_mean_edge",
+    "candidate_to_reference_surface_distance_p95_over_mean_edge",
+    "candidate_to_reference_surface_distance_max_over_mean_edge",
     "symmetric_surface_distance_rms", "symmetric_surface_distance_p95",
+    "symmetric_surface_distance_max",
     "symmetric_surface_distance_rms_over_mean_edge",
     "symmetric_surface_distance_p95_over_mean_edge",
+    "symmetric_surface_distance_max_over_mean_edge",
     "normal_deviation_median_degrees", "normal_deviation_p95_degrees",
     "surface_area_relative_change", "volume_relative_change",
     "volume_metric_available", "reference_mesh_validity",
     "candidate_mesh_validity",
 )
+
 
 
 def _empty_distortion():

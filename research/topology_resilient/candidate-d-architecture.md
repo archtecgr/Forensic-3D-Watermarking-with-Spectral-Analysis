@@ -1,6 +1,6 @@
 # Candidate D — heat-method intrinsic field with distributed redundancy
 
-**Status:** D0 heat-distance primitive implemented; cross-mesh descriptor feasibility not yet implemented or validated  
+**Status:** D0 heat descriptor and bidirectional transfer benchmark implemented; exploratory real-mesh feasibility panel completed  
 **Date:** 2026-12-29  
 **Branch:** `research/topology-resilient-embedding`
 
@@ -146,3 +146,63 @@ remesh-stable source-region selector and continuous surface descriptor
 sampler, followed by paired source/candidate tests on the uploaded real meshes.
 The current six unit tests do not test remeshing, decimation, smoothing, noise,
 cropping, watermark embedding, or detection.
+
+
+## 10. D0 implementation and exploratory real-mesh findings
+
+The first descriptor pipeline is implemented in `heat_descriptor.py`. It
+uses six area-weighted PCA-extremal source patches. Opposite extrema are used
+together so the arbitrary sign of each PCA eigenvector does not change the
+source set. The PCA frame is rejected when principal eigenvalues are too close.
+The PCA anchor is extrinsic; only the subsequent heat-distance field is
+intrinsic. This is a deliberate baseline and a known limitation.
+
+The PCA covariance is integrated exactly over each piecewise-planar triangle,
+rather than estimated from vertex samples. This avoids making the global frame
+depend unnecessarily on the current vertex sampling density. The distributed
+source density is then passed to the heat solver. Only one Poisson gauge vertex
+is pinned; pinning every vertex in the source support would create a flat
+zero-distance plateau whose boundary changes with tessellation.
+
+The descriptor is area-normalized, area-mean-centered, and area-RMS-normalized.
+Cross-mesh comparison uses deterministic area-weighted samples, exact
+closest-triangle projection, separate reference-to-candidate and
+candidate-to-reference coverage, and a conservative minimum directional
+correlation. The correlation is withheld unless both directions have at least
+80% of samples inside the configured projection-distance gate. No rigid
+registration is performed.
+
+### Exploratory panel
+
+Objects 03, 05, and 10 were tested with vertex permutation, linear
+subdivision, Gaussian coordinate noise at 0.001/0.002/0.005 mean-edge
+length, Taubin smoothing at 5/20 iterations, vertex-cluster decimation at
+25/50/70%, and a one-sided half-surface crop.
+
+Observed ranges across the three objects:
+
+- Vertex permutation: correlation approximately 1.000.
+- Linear subdivision: 0.929–0.945.
+- Gaussian noise: approximately 0.99999 or higher at the tested levels.
+- Taubin smoothing: 0.9998 or higher.
+- 25% vertex-cluster decimation: 0.991–0.994.
+- 50% vertex-cluster decimation: 0.977–0.988.
+- 70% vertex-cluster decimation: 0.966–0.986, with directional coverage
+  falling to approximately 0.85–0.90.
+- A 50% one-sided crop retained approximately 0.50 reference-to-candidate
+  coverage and correctly withheld the conservative descriptor score.
+
+These figures measure transfer of an unmarked scalar descriptor, not
+watermark survival, ownership detection, or forensic reliability. Linear
+subdivision is not an independent remeshing method, and vertex clustering is
+not quadric-error decimation. The current benchmark assumes aligned meshes.
+
+### D0 interpretation and remaining gates
+
+The results justify continuing to test this representation. They do not yet
+justify D1 anchor finalization or D2 watermark embedding. The PCA frame is
+extrinsic and may be ambiguous on symmetric objects; disconnected meshes are
+currently unsupported; and no independent remeshing algorithm or rigid
+registration has been tested. The next step is to add independent remeshing
+and pose-alignment experiments, test descriptor discrimination on unrelated
+objects and wrong anchor hypotheses, and expand beyond these three meshes.

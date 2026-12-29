@@ -101,3 +101,29 @@ def test_intrinsic_field_is_invariant_to_vertex_reordering_on_symmetric_mesh():
     assert len(info["seed_vertices"]) >= 1
     assert len(reordered_info["seed_vertices"]) >= 1
     assert np.allclose(reordered, original[permutation], rtol=1e-8, atol=1e-8)
+
+
+
+def test_intrinsic_field_registration_handles_rigid_pose_and_uniform_scale():
+    vertices, faces = generate_sphere(radius=1.0, segments=18, rings=12)
+    vertices = vertices * np.array([1.35, 0.92, 0.63])
+    marked, metadata = embed_intrinsic_field(vertices, faces, "registered-field-key")
+
+    angle = 0.63
+    rotation = np.array([
+        [np.cos(angle), -np.sin(angle), 0.0],
+        [np.sin(angle), np.cos(angle), 0.0],
+        [0.0, 0.0, 1.0],
+    ])
+    scale = 1.7
+    translation = np.array([2.4, -1.3, 0.8])
+    transformed = marked @ rotation.T * scale + translation
+    result = detect_intrinsic_field(
+        transformed, faces, metadata, "registered-field-key", register=True
+    )
+
+    assert result["verdict"] == "MATCH", result
+    assert result["registration_performed"] is True
+    assert result["registration_residual"] < 1e-3
+    assert np.isclose(result["registration_scale_ratio"], 1.0 / scale, rtol=0.03)
+    assert result["correlation"] >= 0.70

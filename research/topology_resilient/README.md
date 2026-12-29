@@ -188,3 +188,15 @@ the comparator. The hybrid score is not calibrated to the production detector.
 
 See [Candidate C pilot report](candidate-c-hybrid-pilot-2026-12-29.md) and
 [raw CSV](candidate-c-hybrid-pilot-2026-12-29.csv).
+
+
+## Amplitude versus noise tolerance
+
+A follow-up on Object 03 varied the safety divisor from 1000 to 250. At
+divisor 250, Candidates A and C crossed the 0.70 comparator in all three
+sigma = 0.001 mean-edge noise trials; Candidate B remained just below it
+(median 0.689). All candidates still failed after five Taubin smoothing
+iterations. Peak displacement rose to 0.004 mean-edge lengths, so this is a
+robustness/distortion trade-off, not an approved default change.
+
+See [the amplitude sweep report](candidate-amplitude-sweep-object03-2026-12-29.md).

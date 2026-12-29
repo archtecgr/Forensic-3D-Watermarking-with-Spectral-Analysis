@@ -115,3 +115,27 @@ See [the pilot report](candidate-a-real-mesh-pilot-2026-12-29.md) and
 [raw CSV](candidate-a-real-mesh-pilot-2026-12-29.csv). The pilot was a
 standalone local reproduction of the field and exact surface-projection
 calculations, not the production audit path or a committed benchmark runner.
+
+
+## Candidate B: keyed local-patch signatures
+
+Module: `local_patch.py`
+
+Candidate B is a separate research hypothesis from Candidate A. It:
+1. Builds a weighted vertex graph and selects an initial invariant anchor set.
+2. Uses intrinsic farthest-point sampling to create multiple anchor sets.
+3. Computes geodesic distance fields from those anchors.
+4. Builds overlapping local radial patch features at multiple normalized radii.
+5. Orthogonalizes the area-weighted feature bank and applies key-derived
+   coefficients to form the watermark field.
+6. Embeds the field as a normal displacement and detects it through aligned
+   candidate-to-reference triangle projection.
+
+It currently requires one connected component and aligned geometry. Its
+metadata sidecar is plaintext. It has not yet been evaluated on the uploaded
+real meshes, decimation, smoothing, cropping, scanner noise, or adversarial
+removal. It is not a production keyfile or forensic method.
+
+Candidate B tests are in `tests/research/test_local_patch.py`; they cover
+determinism, exact/negative controls, linear subdivision, disconnected-mesh
+rejection, and vertex-order permutation on a symmetric synthetic sphere.

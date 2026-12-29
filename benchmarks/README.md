@@ -127,9 +127,10 @@ unmarked, wrong-key, pose, linear subdivision, vertex-cluster decimation,
 Taubin smoothing, and repeated Gaussian-noise cases, plus embedding/detection
 runtime, candidate sizes, geometric displacement, and process peak RSS.
 
-Candidate A has an opt-in rigid/uniform-scale registration case. Candidate B
-and C do not yet implement registration, so those rows are explicitly
-INCONCLUSIVE. Candidate C currently requires unchanged indexed topology and
+Candidate A has an opt-in rigid/uniform-scale registration case for meshes
+with 25,000 vertices or fewer; larger cases are marked INCONCLUSIVE to bound
+ICP cost. Candidate B and C do not yet implement registration, so those rows
+are also explicitly INCONCLUSIVE. Candidate C currently requires unchanged indexed topology and
 therefore reports INCONCLUSIVE for topology-changing transformations. A/B
 require connected meshes; fragmented inputs are recorded as setup errors
 rather than silently repaired.

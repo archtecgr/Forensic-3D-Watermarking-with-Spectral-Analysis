@@ -1,6 +1,6 @@
 # Candidate D — heat-method intrinsic field with distributed redundancy
 
-**Status:** architecture hypothesis; not implemented or validated  
+**Status:** D0 heat-distance primitive implemented; cross-mesh descriptor feasibility not yet implemented or validated  
 **Date:** 2026-12-29  
 **Branch:** `research/topology-resilient-embedding`
 
@@ -131,3 +131,18 @@ D1, D2, and D3 remain blocked until D0 passes. No default amplitude, production 
 - Crane, K. et al. *The Heat Method for Distance Computation* — project notes discuss intrinsic Laplace operators and their improved behavior on low-quality meshes: https://www.cs.cmu.edu/~kmcrane/Projects/HeatMethod/
 
 **Interpretation boundary:** the cited work supports investigating heat-method geodesic computation as a numerical representation. It does not validate Candidate D or establish robustness of a watermarking system.
+
+
+## 9. Implementation progress
+
+The initial D0 numerical primitive now exists in `heat_method.py`. It
+implements the cotangent FEM heat solve and Poisson recovery for a connected
+triangle mesh. Its focused unit suite passes six tests covering sphere
+geodesic approximation, retained-vertex subdivision transfer, vertex
+permutation, input validation, and scale covariance.
+
+This is only the distance solver. The next required implementation is a
+remesh-stable source-region selector and continuous surface descriptor
+sampler, followed by paired source/candidate tests on the uploaded real meshes.
+The current six unit tests do not test remeshing, decimation, smoothing, noise,
+cropping, watermark embedding, or detection.

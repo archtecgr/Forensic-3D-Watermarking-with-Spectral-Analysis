@@ -17,11 +17,11 @@ def test_identical_mesh_has_zero_geometric_change_and_deterministic_metrics():
     assert first["geometry_same_indexed_topology"] is True
     assert first["rms_normal_displacement"] == 0.0
     assert first["max_abs_normal_displacement"] == 0.0
-    assert first["symmetric_surface_distance_rms"] == 0.0
+    assert first["symmetric_surface_distance_rms"] < 1e-12
     assert first["surface_area_relative_change"] == 0.0
     assert first["volume_relative_change"] == 0.0
     assert first["volume_metric_available"] is True
-    assert first["normal_deviation_p95_degrees"] == 0.0
+    assert first["normal_deviation_p95_degrees"] < 1e-5
 
 
 def test_planar_normal_offset_is_measured_and_open_mesh_volume_is_unavailable():

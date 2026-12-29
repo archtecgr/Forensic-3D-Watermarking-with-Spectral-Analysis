@@ -151,6 +151,11 @@ def generate_intrinsic_field(
 
     weighted_basis = np.sqrt(mass)[:, None] * basis
     q, r = np.linalg.qr(weighted_basis, mode="reduced")
+    # Fix the QR sign ambiguity using a positive diagonal convention so a
+    # row/vertex permutation does not arbitrarily flip keyed basis channels.
+    qr_signs = np.where(np.diag(r) < 0.0, -1.0, 1.0)
+    q *= qr_signs[None, :]
+    r *= qr_signs[:, None]
     diagonal = np.abs(np.diag(r))
     if len(diagonal) != len(centers) or np.any(
         diagonal <= np.finfo(float).eps * max(float(diagonal.max()), 1.0)

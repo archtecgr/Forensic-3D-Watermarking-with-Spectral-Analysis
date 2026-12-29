@@ -118,8 +118,11 @@ python benchmarks/run_research_candidates.py \
   --out /path/to/candidate-benchmark-results \
   --objects 1,2,3,4,5,6,7,8,9,10,11 \
   --noise-repeats 20 \
-  --methods A
+  --methods A \
+  --safety-divisor 1000
 ```
+
+The `--safety-divisor` option is forwarded to all three candidate embedders and recorded in every CSV row and the JSON summary. Its default remains 1000; lower values create stronger embedding perturbations. For controlled amplitude comparisons, run separate processes and output directories at each predeclared divisor (for example, 1000 and 250).
 
 Run each object in its own process and repeat with `--methods B` and `--methods C`,
 each using a different output directory. Separate processes avoid accumulating

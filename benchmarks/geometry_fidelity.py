@@ -2,9 +2,9 @@
 
 Surface integrals use deterministic area-weighted samples. Each sample is
 projected to the exact closest triangle using TriangleSurfaceIndex, so the
-reported surface distances are Monte-Carlo estimates of symmetric surface
-RMS/p95 distances, not sampled-point nearest-neighbour distances or exact
-continuous Hausdorff distances. No mesh repair is performed.
+reported surface distances are Monte-Carlo estimates, not exact continuous
+Hausdorff distances. Directional distances are kept separate to expose
+one-sided coverage loss (for example, cropping). No mesh repair is performed.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _as_mesh(vertices, faces):
     if vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all():
         raise ValueError("vertices must be a finite (n, 3) array")
     if faces.ndim != 2 or faces.shape[1] != 3:
-        raise ValueError("faces must be an (m, 3) triangle array")
+        raise ValueError("faces must be an (m, 3) array")
     if len(faces) == 0 or faces.min() < 0 or faces.max() >= len(vertices):
         raise ValueError("faces must be non-empty and index valid vertices")
     return trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
@@ -41,6 +41,21 @@ def _surface_samples(mesh, count, seed):
         mesh, count, seed=int(seed)
     )
     return np.asarray(points, dtype=np.float64), np.asarray(face_indices, dtype=np.int64)
+
+
+def _distance_summary(values, prefix, scale):
+    values = np.asarray(values, dtype=np.float64)
+    rms = float(np.sqrt(np.mean(values ** 2)))
+    p95 = float(np.percentile(values, 95))
+    maximum = float(np.max(values))
+    return {
+        f"{prefix}_rms": rms,
+        f"{prefix}_p95": p95,
+        f"{prefix}_max": maximum,
+        f"{prefix}_rms_over_mean_edge": rms / scale,
+        f"{prefix}_p95_over_mean_edge": p95 / scale,
+        f"{prefix}_max_over_mean_edge": maximum / scale,
+    }
 
 
 def _validity(mesh):
@@ -76,7 +91,9 @@ def measure_geometric_fidelity(
 
     Correspondence metrics are populated only when vertex arrays and indexed
     faces are identical. Surface metrics work across different tessellations.
-    Distances are normalized by the reference mean edge length.
+    Distances are normalized by the reference mean edge length. Directional
+    metrics measure reference-to-candidate and candidate-to-reference coverage
+    independently; the symmetric metrics summarize both sample sets together.
     """
     if not isinstance(sample_count, int) or sample_count < 100:
         raise ValueError("sample_count must be an integer >= 100")
@@ -129,19 +146,17 @@ def measure_geometric_fidelity(
     reference_surface = TriangleSurfaceIndex(reference.vertices, reference.faces)
     _, ref_to_cand_distance, ref_to_cand_face, _ = candidate_surface.query(ref_points)
     _, cand_to_ref_distance, cand_to_ref_face, _ = reference_surface.query(cand_points)
+
+    result.update(_distance_summary(
+        ref_to_cand_distance, "reference_to_candidate_surface_distance", scale
+    ))
+    result.update(_distance_summary(
+        cand_to_ref_distance, "candidate_to_reference_surface_distance", scale
+    ))
     both_distances = np.concatenate((ref_to_cand_distance, cand_to_ref_distance))
-    result.update({
-        "symmetric_surface_distance_rms": float(
-            np.sqrt(np.mean(both_distances ** 2))
-        ),
-        "symmetric_surface_distance_p95": float(np.percentile(both_distances, 95)),
-        "symmetric_surface_distance_rms_over_mean_edge": float(
-            np.sqrt(np.mean(both_distances ** 2)) / scale
-        ),
-        "symmetric_surface_distance_p95_over_mean_edge": float(
-            np.percentile(both_distances, 95) / scale
-        ),
-    })
+    result.update(_distance_summary(
+        both_distances, "symmetric_surface_distance", scale
+    ))
 
     # Compare normals of the exact closest triangles in both directions.
     ref_normals = np.asarray(reference.face_normals[ref_face_ids], dtype=np.float64)

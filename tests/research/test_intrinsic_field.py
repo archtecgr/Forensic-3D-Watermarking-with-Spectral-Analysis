@@ -61,3 +61,19 @@ def test_intrinsic_field_rejects_disconnected_meshes_explicitly():
         assert "one connected component" in str(exc)
     else:
         raise AssertionError("Disconnected meshes must be explicitly rejected in v1.")
+
+
+
+def test_intrinsic_field_orthogonal_basis_separates_a_wrong_key_panel():
+    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    marked, metadata = embed_intrinsic_field(vertices, faces, "panel-owner-key")
+    owner = detect_intrinsic_field(marked, faces, metadata, "panel-owner-key")
+    wrong_scores = [
+        detect_intrinsic_field(marked, faces, metadata, f"independent-wrong-key-{i:02d}")[
+            "correlation"
+        ]
+        for i in range(24)
+    ]
+
+    assert owner["correlation"] >= 0.70
+    assert max(wrong_scores) < 0.70, wrong_scores

@@ -64,7 +64,8 @@ def test_uniform_scale_reports_expected_area_and_watertight_volume_change():
 
 
 def test_changed_tessellation_uses_surface_metrics_without_vertex_correspondence():
-    vertices, faces = generate_sphere(radius=1.0, segments=12, rings=7)
+    mesh = trimesh.creation.icosphere(subdivisions=2, radius=1.0)
+    vertices, faces = mesh.vertices, mesh.faces
     subdivided_vertices, subdivided_faces = trimesh.remesh.subdivide(
         vertices, faces
     )

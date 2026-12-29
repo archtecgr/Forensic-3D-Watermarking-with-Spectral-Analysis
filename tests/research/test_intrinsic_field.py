@@ -65,7 +65,9 @@ def test_intrinsic_field_rejects_disconnected_meshes_explicitly():
 
 
 def test_intrinsic_field_orthogonal_basis_separates_a_wrong_key_panel():
-    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    # A denser radial sampling supplies enough independent intrinsic channels
+    # to make the wrong-key panel meaningfully discriminative.
+    vertices, faces = generate_sphere(radius=1.0, segments=32, rings=24)
     marked, metadata = embed_intrinsic_field(vertices, faces, "panel-owner-key")
     owner = detect_intrinsic_field(marked, faces, metadata, "panel-owner-key")
     wrong_scores = [
@@ -75,6 +77,7 @@ def test_intrinsic_field_orthogonal_basis_separates_a_wrong_key_panel():
         for i in range(24)
     ]
 
+    assert metadata["field_info"]["basis_rank"] >= 12
     assert owner["correlation"] >= 0.70
     assert max(wrong_scores) < 0.70, wrong_scores
 

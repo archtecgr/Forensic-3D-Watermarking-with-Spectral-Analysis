@@ -41,7 +41,10 @@ def test_planar_normal_offset_is_measured_and_open_mesh_volume_is_unavailable():
 
     assert np.isclose(result["rms_normal_displacement"], 0.01)
     assert np.isclose(result["max_abs_normal_displacement"], 0.01)
-    assert np.isclose(result["rms_normal_displacement_over_mean_edge"], 0.01)
+    assert np.isclose(
+        result["rms_normal_displacement_over_mean_edge"],
+        0.01 / result["geometry_reference_mean_edge_length"],
+    )
     assert np.isclose(result["surface_area_relative_change"], 0.0, atol=1e-12)
     assert np.isclose(result["symmetric_surface_distance_rms"], 0.01, atol=2e-3)
     assert result["volume_relative_change"] is None
@@ -62,7 +65,6 @@ def test_uniform_scale_reports_expected_area_and_watertight_volume_change():
 
 def test_changed_tessellation_uses_surface_metrics_without_vertex_correspondence():
     vertices, faces = generate_sphere(radius=1.0, segments=12, rings=7)
-    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
     subdivided_vertices, subdivided_faces = trimesh.remesh.subdivide(
         vertices, faces
     )

@@ -337,7 +337,7 @@ def _evaluate(object_id, method, case, category, candidate_v, candidate_f,
         object_id, method, case, category, result.get("verdict"), result,
         embed_seconds, elapsed, len(source_v), len(source_f),
         len(candidate_v), len(candidate_f),
-        _distortion(marked_v, candidate_v, source_f),
+        _combined_distortion(source_v, source_f, marked_v, candidate_v, candidate_f),
     )
 
 

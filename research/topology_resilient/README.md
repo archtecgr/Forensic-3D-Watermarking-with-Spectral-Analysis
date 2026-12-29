@@ -10,9 +10,10 @@ Module: `intrinsic_field.py`
 The prototype:
 
 1. Builds a weighted vertex graph from mesh edges.
-2. Selects a seed near the area-weighted surface centroid, using local
-   rotation-invariant descriptors as tie-breakers.
-3. Computes graph-geodesic distance from that seed.
+2. Selects the full set of equally best seed candidates near the area-weighted
+   surface centroid using rotation-invariant local descriptors; exact ties are
+   retained as a set rather than broken by vertex index.
+3. Computes graph-geodesic distances from all selected seeds and averages them.
 4. Normalizes distance by the maximum seed distance.
 5. Generates a key-derived linear combination of 16 broad radial basis
    functions at multiple positions along the normalized geodesic coordinate.
@@ -51,9 +52,10 @@ not be used to protect valuable or sensitive assets.
   registration, scale normalization, or partial-overlap hypothesis search is
   implemented.
 - The first version explicitly rejects disconnected meshes.
-- The intrinsic seed uses a deterministic vertex-index fallback for exact
-  descriptor ties. Perfectly symmetric geometry can therefore be sensitive
-  to vertex reordering.
+- The seed is now set-valued for tied intrinsic descriptors, and QR channel
+  signs use a positive-diagonal convention. A synthetic symmetric-sphere
+  vertex-permutation regression checks field invariance. This is not yet a
+  proof of invariance for arbitrary meshes or near-symmetric noisy scans.
 - The field is a radial function of one geodesic coordinate, not a fully
   general intrinsic surface signal.
 - The earlier, non-orthogonalized radial-basis version produced a wrong-key
@@ -78,8 +80,9 @@ python -m pytest -q tests/research/test_intrinsic_field.py
 ```
 
 The tests cover deterministic field generation, exact aligned detection,
-a 24-key wrong-key score panel, unmarked controls, linear subdivision
-transfer, and explicit rejection of disconnected meshes. They are prototype
+a 24-key wrong-key score panel, vertex-order invariance on a symmetric
+synthetic sphere, unmarked controls, linear subdivision transfer, and explicit
+rejection of disconnected meshes. They are prototype
 regression tests, not a robustness benchmark.
 
 ## Next research tasks

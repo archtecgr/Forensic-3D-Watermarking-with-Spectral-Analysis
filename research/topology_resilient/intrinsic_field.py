@@ -37,12 +37,13 @@ def _area_weighted_centroid(vertices: np.ndarray, faces: np.ndarray) -> np.ndarr
     return np.average(tri.mean(axis=1), axis=0, weights=areas)
 
 
-def _intrinsic_seed(vertices: np.ndarray, faces: np.ndarray) -> int:
-    """Choose a rotation-invariant seed using intrinsic/local descriptors.
+def _intrinsic_seed(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Return the full set of equally best intrinsic seed candidates.
 
-    Exact descriptor ties are resolved by vertex index. Perfectly symmetric
-    meshes can therefore retain a seed ambiguity under vertex reordering;
-    this limitation is intentionally exposed for the benchmark.
+    No vertex-index tie-break is used. When geometry and local descriptors
+    cannot distinguish symmetric vertices, all tied vertices contribute
+    equally to the geodesic field. This makes the anchor representation
+    set-valued rather than arbitrarily selecting one indexed vertex.
     """
     center = _area_weighted_centroid(vertices, faces)
     edges = np.vstack((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]))
@@ -57,10 +58,15 @@ def _intrinsic_seed(vertices: np.ndarray, faces: np.ndarray) -> int:
     np.divide(edge_sum, degree, out=mean_edge, where=degree > 0)
     radial = np.linalg.norm(vertices - center, axis=1)
 
-    # Primary choice is closest to the area centroid; tie-break by local
-    # intrinsic descriptors before falling back to vertex index.
-    order = np.lexsort((np.arange(len(vertices)), mean_edge, incident_area, degree, radial))
-    return int(order[0])
+    candidates = np.arange(len(vertices), dtype=np.int64)
+    for descriptor in (radial, degree.astype(np.float64), incident_area, mean_edge):
+        values = descriptor[candidates]
+        minimum = float(np.min(values))
+        tolerance = 1e-10 * max(float(np.ptp(values)), abs(minimum), 1e-12)
+        candidates = candidates[np.abs(values - minimum) <= tolerance]
+    if len(candidates) == 0:
+        raise RuntimeError("Could not select an intrinsic seed set.")
+    return candidates
 
 
 def _geodesic_distance(vertices: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, int]:
@@ -93,11 +99,14 @@ def _geodesic_distance(vertices: np.ndarray, faces: np.ndarray) -> tuple[np.ndar
     cols = np.concatenate((edges[:, 1], edges[:, 0]))
     weights = np.concatenate((lengths, lengths))
     graph = sparse.coo_matrix((weights, (rows, cols)), shape=(len(vertices), len(vertices))).tocsr()
-    seed = _intrinsic_seed(vertices, faces)
-    distances = np.asarray(dijkstra(graph, directed=False, indices=seed), dtype=np.float64)
+    seeds = _intrinsic_seed(vertices, faces)
+    seed_distances = np.asarray(
+        dijkstra(graph, directed=False, indices=seeds), dtype=np.float64
+    )
+    distances = np.mean(seed_distances, axis=0)
     if not np.isfinite(distances).all() or float(np.max(distances)) <= np.finfo(float).tiny:
         raise ValueError("Could not construct finite geodesic distances for this mesh.")
-    return distances, seed
+    return distances, seeds
 
 
 def generate_intrinsic_field(
@@ -156,7 +165,7 @@ def generate_intrinsic_field(
         raise RuntimeError("The intrinsic field has no usable variation.")
     field /= peak
     return field, {
-        "seed_vertex": seed,
+        "seed_vertices": seed.copy(),
         "geodesic_diameter": diameter,
         "centers": centers.copy(),
         "widths": widths.copy(),

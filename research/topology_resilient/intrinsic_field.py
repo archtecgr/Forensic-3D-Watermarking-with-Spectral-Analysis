@@ -22,7 +22,11 @@ from spectral_engine import (
     compute_vertex_mass,
     compute_vertex_normals,
 )
-from surface_correspondence import TriangleSurfaceIndex
+from surface_correspondence import (
+    TriangleSurfaceIndex,
+    normalize_mesh_surface,
+    surface_icp_candidates,
+)
 
 
 _DEFAULT_CENTERS = tuple(float(x) for x in np.linspace(0.08, 0.92, 16))
@@ -223,14 +227,16 @@ def detect_intrinsic_field(
     metadata: dict,
     secret_key: str,
     correlation_threshold: float = 0.70,
+    register: bool = False,
 ) -> dict:
     """Detect the keyed field on an aligned candidate via surface transfer.
 
     Candidate vertices are projected to the original unmarked reference
     surface. Their signed normal offsets are compared with the keyed reference
-    field interpolated at the same barycentric locations. This first version
-    does not perform rigid registration and requires the research metadata
-    sidecar; it is not a production keyfile format.
+    field interpolated at the same barycentric locations. When register=True,
+    area-weighted surface normalization and multi-hypothesis surface ICP
+    estimate rigid pose and uniform scale before signal scoring. The research
+    metadata sidecar is not a production keyfile format.
     """
     candidate_vertices, candidate_faces = _validate_mesh(candidate_vertices, candidate_faces)
     if metadata.get("method") != "intrinsic_multiscale_surface_field_v1":
@@ -247,6 +253,66 @@ def detect_intrinsic_field(
 
     reference_vertices = np.asarray(metadata["reference_vertices"], dtype=np.float64)
     reference_faces = np.asarray(metadata["reference_faces"], dtype=np.int64)
+
+    if register:
+        try:
+            reference_normalized, reference_center, reference_scale = normalize_mesh_surface(
+                reference_vertices, reference_faces
+            )
+            candidate_normalized, _, candidate_scale = normalize_mesh_surface(
+                candidate_vertices, candidate_faces
+            )
+            hypotheses = surface_icp_candidates(
+                candidate_normalized,
+                candidate_faces,
+                reference_normalized,
+                reference_faces,
+            )
+        except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
+            return {
+                "verdict": "INCONCLUSIVE",
+                "correlation": 0.0,
+                "registration_performed": True,
+                "reason": f"Rigid registration failed: {exc}",
+            }
+
+        registered_results = []
+        for aligned_normalized, rotation, residual in hypotheses:
+            aligned_reference_frame = (
+                aligned_normalized * reference_scale + reference_center
+            )
+            result = detect_intrinsic_field(
+                aligned_reference_frame,
+                candidate_faces,
+                metadata,
+                secret_key,
+                correlation_threshold=correlation_threshold,
+                register=False,
+            )
+            result["registration_performed"] = True
+            result["registration_residual"] = float(residual)
+            result["registration_scale_ratio"] = float(reference_scale / candidate_scale)
+            result["registration_rotation"] = np.asarray(rotation).copy()
+            registered_results.append(result)
+
+        if not registered_results:
+            return {
+                "verdict": "INCONCLUSIVE",
+                "correlation": 0.0,
+                "registration_performed": True,
+                "reason": "No valid rigid-registration hypotheses were produced.",
+            }
+        best = max(registered_results, key=lambda item: item["correlation"])
+        best["registration_hypotheses_scored"] = len(registered_results)
+        best["reason"] = (
+            "Research-only registered surface-field result. Translation, "
+            "rotation, and uniform scale were estimated before signal scoring. "
+            "The best raw correlation across the geometric hypotheses is "
+            "reported; registration quality and signal correlation remain "
+            "separate. No adversarial validation is performed."
+        )
+        return best
+
     reference_field, _ = generate_intrinsic_field(reference_vertices, reference_faces, secret_key)
     reference_normals = np.asarray(metadata["reference_normals"], dtype=np.float64)
 
@@ -299,8 +365,7 @@ def detect_intrinsic_field(
         "reason": (
             "Research-only aligned surface-field result. A match requires both "
             "the stored key identity and the correlation threshold. The raw "
-            "correlation is reported separately because wrong-key fields can "
-            "correlate strongly in this prototype. No rigid registration or "
-            "adversarial validation is performed."
+            "correlation is reported separately from the key-identity gate. "
+            "This aligned mode performs no registration or adversarial validation."
         ),
     }

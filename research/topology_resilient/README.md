@@ -262,8 +262,8 @@ Run its focused tests with:
 python -m pytest -q tests/research/test_heat_method.py
 ```
 
-The six initial tests cover an analytic sphere-distance comparison,
+The seven initial tests cover an analytic sphere-distance comparison,
 subdivision transfer at retained vertices, vertex-reordering invariance,
-disconnected and degenerate input rejection, and scale covariance. These are
+disconnected and degenerate input rejection, scale covariance, and a zero-cotangent-edge connectivity case. These are
 unit-level numerical checks only; they do not establish Candidate D
 watermark robustness.

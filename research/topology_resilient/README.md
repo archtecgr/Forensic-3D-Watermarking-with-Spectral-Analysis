@@ -200,3 +200,11 @@ iterations. Peak displacement rose to 0.004 mean-edge lengths, so this is a
 robustness/distortion trade-off, not an approved default change.
 
 See [the amplitude sweep report](candidate-amplitude-sweep-object03-2026-12-29.md).
+
+
+A broader amplitude follow-up across Objects 03, 05 and 10 found that safety
+divisor 250 improved sigma = 0.001 mean-edge noise detection on some, but not
+all, object/method combinations. It still failed every Taubin-5 smoothing
+case, with peak displacement around 0.004 mean-edge lengths. No default
+change is justified. See
+[the three-mesh amplitude report](candidate-amplitude-sweep-3-meshes-2026-12-29.md).

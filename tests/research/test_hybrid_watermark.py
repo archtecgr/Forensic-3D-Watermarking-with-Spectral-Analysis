@@ -20,6 +20,7 @@ def test_hybrid_watermark_exact_detection_and_channel_separation():
 
     assert result["verdict"] == "MATCH", result
     assert result["spectral_correlation"] >= 0.70
+    assert result["patch_correlation"] >= 0.70
     assert result["combined_correlation"] >= 0.70
     assert result["key_hash_matches"] is True
     assert metadata["spectral_patch_inner_product"] < 1e-8

@@ -232,3 +232,13 @@ object IDs). Use the same curated mesh set for every run. Results remain
 exploratory: the 0.70 comparator is not calibrated for Candidates B/C, and
 geometric-fidelity estimates are not conservation or metrology acceptance
 limits.
+
+## Expanded amplitude and geometric-fidelity sweep
+
+The six-run real-mesh comparison across Candidates A/B/C, safety divisors 1000
+and 250, and Objects 03/05/10 completed with 1,260 rows (20 noise repeats per
+mesh and sigma). The full findings and limitations are documented in
+[amplitude-fidelity-sweep-results-2026-12-29.md](amplitude-fidelity-sweep-results-2026-12-29.md).
+The run found that stronger amplitude improved correlation but did not produce
+a 0.70-threshold match in the expanded scanner-like noise panel; smoothing and
+decimation remain unresolved. Keep the default divisor at 1000.

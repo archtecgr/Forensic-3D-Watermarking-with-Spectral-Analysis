@@ -154,3 +154,24 @@ production method.
 See [Candidate B pilot report](candidate-b-real-mesh-pilot-2026-12-29.md) and
 [raw CSV](candidate-b-real-mesh-pilot-2026-12-29.csv). As with Candidate A,
 this was a standalone local reproduction, not a production audit.
+
+
+## Candidate C: hybrid spectral + spatial watermark
+
+Module: `hybrid_watermark.py`
+
+Candidate C combines a low-frequency FEM spectral field with Candidate B's
+multi-anchor local-patch field. The spatial field is projected out of the
+selected spectral eigenspace using the lumped-mass inner product, so the two
+components can be measured independently. The detector reports spectral,
+patch, and combined correlations separately.
+
+Current limitations:
+- Requires unchanged indexed topology and aligned geometry.
+- Uses a plaintext research metadata sidecar.
+- The 0.70 value is an exploratory comparator only; the hybrid score has not
+  been calibrated against the production detector.
+- No real-mesh, decimation, smoothing, cropping, scanner-noise, or adversarial
+  validation has been completed.
+
+Tests are in `tests/research/test_hybrid_watermark.py`.

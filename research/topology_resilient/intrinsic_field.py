@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import numpy as np
 from scipy import sparse
+from scipy.linalg import qr as pivoted_qr
 from scipy.sparse.csgraph import dijkstra, connected_components
 
 from spectral_engine import (
@@ -130,11 +131,6 @@ def generate_intrinsic_field(
     distances, seed = _geodesic_distance(vertices, faces)
     diameter = float(np.max(distances))
     coordinate = distances / diameter
-    seed_bytes = hashlib.sha256(secret_key.encode("utf-8")).digest()
-    rng = np.random.default_rng(int.from_bytes(seed_bytes[:8], "big"))
-    coefficients = rng.standard_normal(len(centers))
-    coefficients /= max(float(np.linalg.norm(coefficients)), np.finfo(float).tiny)
-
     # Orthogonalize the sampled radial features in the area-weighted
     # inner product before applying the key-derived coefficients. The former
     # direct Gaussian sum had a low effective rank and produced wrong-key
@@ -150,17 +146,27 @@ def generate_intrinsic_field(
         basis[:, column] -= weighted_mean
 
     weighted_basis = np.sqrt(mass)[:, None] * basis
-    q, r = np.linalg.qr(weighted_basis, mode="reduced")
+    q, r, pivots = pivoted_qr(weighted_basis, mode="economic", pivoting=True)
+    diagonal = np.abs(np.diag(r))
+    if len(diagonal) == 0 or float(diagonal[0]) <= np.finfo(float).tiny:
+        raise RuntimeError("The intrinsic radial feature basis has no usable rank.")
+    rank_tolerance = (
+        np.finfo(float).eps * max(weighted_basis.shape) * float(diagonal[0])
+    )
+    basis_rank = int(np.count_nonzero(diagonal > rank_tolerance))
+    if basis_rank < 2:
+        raise RuntimeError("The intrinsic radial feature basis has fewer than two independent channels.")
+    q = q[:, :basis_rank]
+    r = r[:basis_rank, :basis_rank]
     # Fix the QR sign ambiguity using a positive diagonal convention so a
     # row/vertex permutation does not arbitrarily flip keyed basis channels.
     qr_signs = np.where(np.diag(r) < 0.0, -1.0, 1.0)
     q *= qr_signs[None, :]
     r *= qr_signs[:, None]
-    diagonal = np.abs(np.diag(r))
-    if len(diagonal) != len(centers) or np.any(
-        diagonal <= np.finfo(float).eps * max(float(diagonal.max()), 1.0)
-    ):
-        raise RuntimeError("The intrinsic radial feature basis is rank deficient.")
+    seed_bytes = hashlib.sha256(secret_key.encode("utf-8")).digest()
+    rng = np.random.default_rng(int.from_bytes(seed_bytes[:8], "big"))
+    coefficients = rng.standard_normal(basis_rank)
+    coefficients /= max(float(np.linalg.norm(coefficients)), np.finfo(float).tiny)
     orthogonal_basis = q / np.sqrt(mass)[:, None]
     field = orthogonal_basis @ coefficients
     weighted_mean = float(np.sum(mass * field) / np.sum(mass))
@@ -175,6 +181,8 @@ def generate_intrinsic_field(
         "centers": centers.copy(),
         "widths": widths.copy(),
         "coefficients": coefficients.copy(),
+        "basis_rank": basis_rank,
+        "selected_feature_indices": pivots[:basis_rank].copy(),
         "field_mean_before_normalization": weighted_mean,
     }
 

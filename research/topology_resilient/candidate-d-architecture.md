@@ -182,14 +182,14 @@ length, Taubin smoothing at 5/20 iterations, vertex-cluster decimation at
 Observed ranges across the three objects:
 
 - Vertex permutation: correlation approximately 1.000.
-- Linear subdivision: 0.929–0.945.
-- Gaussian noise: approximately 0.99999 or higher at the tested levels.
-- Taubin smoothing: 0.9998 or higher.
-- 25% vertex-cluster decimation: 0.991–0.994.
-- 50% vertex-cluster decimation: 0.977–0.988.
-- 70% vertex-cluster decimation: 0.966–0.986, with directional coverage
-  falling to approximately 0.85–0.90.
-- A 50% one-sided crop retained approximately 0.50 reference-to-candidate
+- Linear subdivision: 0.928–0.948.
+- Gaussian noise: approximately 0.999994 or higher at the tested levels.
+- Taubin smoothing: 0.99987 or higher.
+- 25% vertex-cluster decimation: 0.990–0.994.
+- 50% vertex-cluster decimation: 0.976–0.989.
+- 70% vertex-cluster decimation: 0.966–0.989, with directional coverage
+  falling to approximately 0.86–0.93.
+- A 50% one-sided crop retained approximately 0.48–0.52 reference-to-candidate
   coverage and correctly withheld the conservative descriptor score.
 
 These figures measure transfer of an unmarked scalar descriptor, not
@@ -206,3 +206,12 @@ currently unsupported; and no independent remeshing algorithm or rigid
 registration has been tested. The next step is to add independent remeshing
 and pose-alignment experiments, test descriptor discrimination on unrelated
 objects and wrong anchor hypotheses, and expand beyond these three meshes.
+
+
+The reproducible runner `benchmarks/run_candidate_d0_descriptor.py` completed
+36 rows (3 exact reference rows plus 33 transformed cases) with zero case
+errors on the local uploaded-mesh inventory. The recorded output uses 500
+area-weighted samples per comparison and one deterministic transformation
+seed per case; it is an exploratory pilot, not a repeated-trial statistical
+study. Raw JSON/CSV are retained as local experiment artifacts and can be
+regenerated with the documented command.

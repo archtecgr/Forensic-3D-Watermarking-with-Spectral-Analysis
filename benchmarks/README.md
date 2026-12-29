@@ -171,9 +171,8 @@ peak displacement, it reports:
 
 - RMS and maximum absolute signed normal displacement when indexed topology is
   unchanged;
-- symmetric sampled-surface RMS and 95th-percentile distances, using
-  area-weighted deterministic samples and exact closest-triangle projection
-  through `TriangleSurfaceIndex`;
+- separate reference-to-candidate and candidate-to-reference sampled-surface
+  RMS, 95th-percentile, and maximum distances, plus symmetric summaries;
 - relative surface-area change;
 - relative volume change only when both meshes are watertight and
   winding-consistent;
@@ -181,8 +180,15 @@ peak displacement, it reports:
 - mesh validity summaries (watertightness, winding consistency, degenerate
   faces, unreferenced vertices, and connected-component count).
 
+The directional distances are important for partial-overlap cases: a cropped
+candidate can remain close to the reference everywhere it exists while
+omitting part of the reference surface. Candidate-to-reference distance alone
+would miss that loss; reference-to-candidate distance exposes it. Distances
+are computed by exact closest-triangle queries from deterministic,
+area-weighted surface samples. They remain Monte-Carlo estimates, not exact
+continuous Hausdorff distances.
+
 Surface integrals use 4,000 deterministic samples per direction by default.
-They are Monte-Carlo estimates, not exact continuous Hausdorff distances.
 Normal-displacement correspondence metrics are omitted for changed indexed
 topology; surface metrics remain available. Rigid-pose rows suppress
 unregistered coordinate-frame distortion values while retaining the
@@ -197,7 +203,6 @@ python -m pytest -q tests/research/test_geometry_fidelity.py tests/research/test
 These metrics do not define acceptance tolerances. Domain-specific geometric
 limits must be predeclared against scan repeatability and intended conservation
 or metrology use before any watermark amplitude is promoted.
-
 
 
 ## Reproducible amplitude and geometric-fidelity sweep

@@ -258,6 +258,7 @@ def _row(object_id, method, case, category, verdict, result, embed_seconds,
         "detect_seconds": detect_seconds,
         "process_peak_rss_mib": _rss_high_water_mib(),
         **distortion,
+        "reason": (result or {}).get("reason"),
         "error": error,
     }
 

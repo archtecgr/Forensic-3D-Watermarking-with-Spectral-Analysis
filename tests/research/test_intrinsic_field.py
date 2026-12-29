@@ -14,7 +14,7 @@ def test_intrinsic_field_is_deterministic_for_same_mesh_and_key():
     first, first_info = generate_intrinsic_field(vertices, faces, "intrinsic-test-key")
     second, second_info = generate_intrinsic_field(vertices, faces, "intrinsic-test-key")
     assert np.array_equal(first, second)
-    assert first_info["seed_vertex"] == second_info["seed_vertex"]
+    assert np.array_equal(first_info["seed_vertices"], second_info["seed_vertices"])
     assert np.all(np.isfinite(first))
     assert np.isclose(np.max(np.abs(first)), 1.0)
 
@@ -77,3 +77,22 @@ def test_intrinsic_field_orthogonal_basis_separates_a_wrong_key_panel():
 
     assert owner["correlation"] >= 0.70
     assert max(wrong_scores) < 0.70, wrong_scores
+
+
+
+def test_intrinsic_field_is_invariant_to_vertex_reordering_on_symmetric_mesh():
+    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    original, info = generate_intrinsic_field(vertices, faces, "permutation-invariance-key")
+
+    permutation = np.random.default_rng(20261229).permutation(len(vertices))
+    inverse = np.empty_like(permutation)
+    inverse[permutation] = np.arange(len(permutation))
+    reordered_vertices = vertices[permutation]
+    reordered_faces = inverse[faces]
+    reordered, reordered_info = generate_intrinsic_field(
+        reordered_vertices, reordered_faces, "permutation-invariance-key"
+    )
+
+    assert len(info["seed_vertices"]) >= 1
+    assert len(reordered_info["seed_vertices"]) >= 1
+    assert np.allclose(reordered, original[permutation], rtol=1e-8, atol=1e-8)

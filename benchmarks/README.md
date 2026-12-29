@@ -121,9 +121,10 @@ python benchmarks/run_research_candidates.py \
   --methods A
 ```
 
-Run the same command separately with `--methods B` and `--methods C`, each
-using a different output directory. Separate processes avoid accumulating
-native sparse-matrix and geometry-library allocations across candidate runs.
+Run each object in its own process and repeat with `--methods B` and `--methods C`,
+each using a different output directory. Separate processes avoid accumulating
+native sparse-matrix and geometry-library allocations across candidates and
+large object sequences. Combine the per-object CSV files after completion.
 
 Expected input names are `object_01.obj` through `object_11.obj`. The runner
 writes `candidate-benchmark.csv` and `candidate-benchmark.json`, with
@@ -134,8 +135,9 @@ runtime, candidate sizes, geometric displacement, and process peak RSS.
 
 Candidate A has an opt-in rigid/uniform-scale registration case for meshes
 with 25,000 vertices or fewer; larger cases are marked INCONCLUSIVE to bound
-ICP cost. Candidate B and C do not yet implement registration, so those rows
-are also explicitly INCONCLUSIVE. Candidate C currently requires unchanged indexed topology and
+ICP cost. Candidate C's sparse spectral embedding is also capped at 25,000
+vertices. Candidate B and C do not yet implement registration, so those rows
+are explicitly INCONCLUSIVE. Candidate C currently requires unchanged indexed topology and
 therefore reports INCONCLUSIVE for topology-changing transformations. A/B
 require connected meshes; fragmented inputs are recorded as setup errors
 rather than silently repaired.

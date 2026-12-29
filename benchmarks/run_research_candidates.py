@@ -420,6 +420,46 @@ def _write_outputs(output_dir, rows, summaries):
             }
             for method in METHODS
         },
+        "evaluation_metrics": {
+            method: {
+                "exact_positive_cases": sum(
+                    row["candidate"] == method and row["case"] == "exact_marked"
+                    for row in rows
+                ),
+                "exact_positive_false_rejects": sum(
+                    row["candidate"] == method and row["case"] == "exact_marked"
+                    and row["verdict"] == "NO MATCH"
+                    for row in rows
+                ),
+                "negative_control_cases": sum(
+                    row["candidate"] == method and row["category"] == "negative"
+                    for row in rows
+                ),
+                "negative_control_false_accepts": sum(
+                    row["candidate"] == method and row["category"] == "negative"
+                    and row["verdict"] == "MATCH"
+                    for row in rows
+                ),
+                "transformed_cases": sum(
+                    row["candidate"] == method and row["category"] in
+                    ("topology", "geometry", "noise", "pose")
+                    for row in rows
+                ),
+                "transformed_matches": sum(
+                    row["candidate"] == method and row["category"] in
+                    ("topology", "geometry", "noise", "pose")
+                    and row["verdict"] == "MATCH"
+                    for row in rows
+                ),
+                "transformed_inconclusive": sum(
+                    row["candidate"] == method and row["category"] in
+                    ("topology", "geometry", "noise", "pose")
+                    and row["verdict"] == "INCONCLUSIVE"
+                    for row in rows
+                ),
+            }
+            for method in METHODS
+        },
         "rows_data": rows,
     }
     (output_dir / "candidate-benchmark.json").write_text(

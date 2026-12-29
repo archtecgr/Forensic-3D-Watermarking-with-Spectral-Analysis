@@ -321,3 +321,12 @@ A 50% one-sided crop reduced reference-to-candidate coverage to approximately
 INCONCLUSIVE. The panel is exploratory and does not include independent
 remeshing algorithms, rigid registration, adversarial editing, or a held-out
 object population.
+
+
+## Candidate D0.1 — intrinsic operator and registration pilot
+
+Candidate D now has an optional intrinsic-Delaunay heat operator in intrinsic_delaunay.py, a separate operator/registration wrapper in candidate_d01.py, and an optional VTK quadric-error decimation adapter in remeshing.py. The VTK dependency is research-only and is listed in requirements-research.txt.
+
+The 2026-12-29 D0.1 pilot compared cotangent and intrinsic-Delaunay operators on Objects 03, 05, and 10. Same-surface descriptor correlations were 0.999981–0.999994, so no practical operator advantage has been established. A known-pose panel produced approximately 1.0 descriptor correlation with full bidirectional coverage. Three unrelated-object controls had only 0–1% coverage after PCA alignment, so their conservative scores were correctly withheld. An independent VTK quadric-error decimator at 50% face reduction retained 0.9732–0.9898 descriptor correlation with full coverage.
+
+These are descriptor-transfer measurements only. The D0 acceptance gate remains open: the object panel is small, QEM has one reduction/seed, the cross-object scores were inconclusive for lack of overlap, and no independent isotropic remeshing or scanner reconstruction has been evaluated. No watermark was embedded or decoded. See the Candidate D0.1 pilot report in benchmarks/candidate-d0.1-pilot-2026-12-29.md.

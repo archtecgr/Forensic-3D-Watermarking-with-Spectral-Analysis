@@ -62,4 +62,7 @@ def test_research_candidate_benchmark_writes_machine_readable_summary(tmp_path):
     assert payload["methods"] == list(METHODS)
     assert payload["rows"] == 1
     assert payload["counts_by_candidate"]["A"]["MATCH"] == 1
+    assert payload["evaluation_metrics"]["A"]["exact_positive_cases"] == 1
+    assert payload["evaluation_metrics"]["A"]["exact_positive_false_rejects"] == 0
+    assert payload["evaluation_metrics"]["A"]["negative_control_false_accepts"] == 0
     assert (tmp_path / "candidate-benchmark.csv").exists()

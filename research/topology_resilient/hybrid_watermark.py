@@ -109,8 +109,8 @@ def embed_hybrid_watermark(
         "combined_field": combined_field.copy(),
         "patch_info": patch_info,
         "spectral_patch_inner_product": float(
-            eigenvectors.T @ (mass * patch_field) @ np.ones(1)
-        ) if False else float(np.linalg.norm(eigenvectors.T @ (mass * patch_field))),
+            np.linalg.norm(eigenvectors.T @ (mass * patch_field))
+        ),
         "original_vertices": vertices.copy(),
         "faces": faces.copy(),
         "reference_normals": normals.copy(),
@@ -189,7 +189,7 @@ def detect_hybrid_watermark(
     combined_pass = combined_score >= float(correlation_threshold)
     if not key_matches:
         verdict = "NO MATCH"
-    elif spectral_pass and patch_pass and combined_pass:
+    elif combined_pass and (spectral_pass or patch_pass):
         verdict = "MATCH"
     elif spectral_pass or patch_pass or combined_pass:
         verdict = "INCONCLUSIVE"
@@ -208,10 +208,15 @@ def detect_hybrid_watermark(
         "rms_displacement": float(np.sqrt(np.mean(displacement ** 2))),
         "max_displacement": float(np.max(np.abs(displacement))),
         "registration_performed": False,
+        "threshold_comparable": False,
+        "threshold_note": (
+            "0.70 is shown as an exploratory comparator only; the hybrid "
+            "combined score has not been calibrated against the production detector."
+        ),
         "reason": (
             "Research-only hybrid result. Spectral and spatial channels are "
-            "reported separately; a MATCH requires both channel scores and "
-            "the combined score to meet the frozen threshold. No topology or "
-            "pose registration is performed."
+            "reported separately; a MATCH requires the combined score and at "
+            "least one component score to meet the exploratory comparator. "
+            "No topology or pose registration is performed."
         ),
     }

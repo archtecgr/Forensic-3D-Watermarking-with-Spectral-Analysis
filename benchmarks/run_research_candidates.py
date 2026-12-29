@@ -290,6 +290,7 @@ def _row(object_id, method, case, category, verdict, result, embed_seconds,
          detect_seconds, source_v, source_f, candidate_v, candidate_f,
          distortion, error=None):
     scores = _score_fields(method, result or {})
+    distortion = {**_empty_distortion(), **(distortion or {})}
     return {
         "object_id": object_id,
         "candidate": method,

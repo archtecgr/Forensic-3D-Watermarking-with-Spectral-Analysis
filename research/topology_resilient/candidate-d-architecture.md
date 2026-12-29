@@ -137,7 +137,7 @@ D1, D2, and D3 remain blocked until D0 passes. No default amplitude, production 
 
 The initial D0 numerical primitive now exists in `heat_method.py`. It
 implements the cotangent FEM heat solve and Poisson recovery for a connected
-triangle mesh. Its focused unit suite passes six tests covering sphere
+triangle mesh. Its focused unit suite passes seven tests covering sphere
 geodesic approximation, retained-vertex subdivision transfer, vertex
 permutation, input validation, and scale covariance.
 

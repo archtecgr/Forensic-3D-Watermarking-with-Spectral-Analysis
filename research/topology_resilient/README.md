@@ -162,9 +162,9 @@ Module: `hybrid_watermark.py`
 
 Candidate C combines a low-frequency FEM spectral field with Candidate B's
 multi-anchor local-patch field. The spatial field is projected out of the
-selected spectral eigenspace using the lumped-mass inner product, so the two
-components can be measured independently. The detector reports spectral,
-patch, and combined correlations separately.
+selected spectral eigenspace using the lumped-mass inner product, then its
+area-weighted RMS energy is balanced against the spectral channel. The
+detector reports spectral, patch, and combined correlations separately.
 
 Current limitations:
 - Requires unchanged indexed topology and aligned geometry.

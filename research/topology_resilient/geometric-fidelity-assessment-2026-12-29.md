@@ -142,10 +142,10 @@ and benchmark integration.
 
 **Validation status:** the GitHub Actions test matrix passed all 54 tests on
 Python 3.10, 3.11 and 3.12 for commit
-`8d5abf370b1106f164fb46cbf6acadffbd77a3ec`. A follow-up change normalizes
-the metric schema for every benchmark row; its CI run is queued separately.
-The existing synthetic benchmark job is also still running for the prior
-commit.
+`8226ff65384b0741b7e57ace23ae7e487bc3993d`, including the follow-up that
+normalizes the metric schema for every benchmark row. A subsequent
+documentation-only commit records this implementation. The existing
+synthetic benchmark job is still running for the prior tested commit.
 
 This completes the measurement-engine implementation, not the geometric
 acceptance decision. No tolerance has been approved, no candidate amplitude

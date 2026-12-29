@@ -68,6 +68,8 @@ def test_intrinsic_field_orthogonal_basis_separates_a_wrong_key_panel():
     # A denser radial sampling supplies enough independent intrinsic channels
     # to make the wrong-key panel meaningfully discriminative.
     vertices, faces = generate_sphere(radius=1.0, segments=32, rings=24)
+    geometry_rng = np.random.default_rng(20261229)
+    vertices = vertices + geometry_rng.normal(0.0, 0.008, size=vertices.shape)
     marked, metadata = embed_intrinsic_field(vertices, faces, "panel-owner-key")
     owner = detect_intrinsic_field(marked, faces, metadata, "panel-owner-key")
     wrong_scores = [

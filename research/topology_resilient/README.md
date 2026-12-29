@@ -208,3 +208,7 @@ all, object/method combinations. It still failed every Taubin-5 smoothing
 case, with peak displacement around 0.004 mean-edge lengths. No default
 change is justified. See
 [the three-mesh amplitude report](candidate-amplitude-sweep-3-meshes-2026-12-29.md).
+
+## Geometric fidelity assessment
+
+The displacement-versus-amplitude evidence and the missing surface-fidelity measurements are documented in [the geometric-fidelity assessment](geometric-fidelity-assessment-2026-12-29.md). No amplitude is considered safe or approved; the next benchmark revision must add normal displacement, symmetric surface distance, area/volume change, normal deviation, and mesh-validity metrics before domain-specific acceptance limits are set.

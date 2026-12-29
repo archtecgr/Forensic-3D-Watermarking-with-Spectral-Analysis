@@ -62,3 +62,17 @@ def test_heat_distance_scales_linearly_with_geometry():
     scale = 3.7
     scaled = compute_heat_distance(mesh.vertices * scale, mesh.faces, [0])
     assert np.allclose(scaled, original * scale, rtol=1e-8, atol=1e-8)
+
+
+def test_heat_distance_uses_mesh_connectivity_not_cotangent_weight_graph():
+    # The shared diagonal has a zero summed cotangent weight in this square.
+    # It remains a valid topological edge and must not trigger rejection.
+    vertices = np.array([
+        [0., 0., 0.], [1., 0., 0.],
+        [1., 1., 0.], [0., 1., 0.],
+    ])
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    distance = compute_heat_distance(vertices, faces, [0])
+    assert np.isfinite(distance).all()
+    assert distance[0] == pytest.approx(0.0, abs=1e-10)
+    assert np.max(distance) > 0.0

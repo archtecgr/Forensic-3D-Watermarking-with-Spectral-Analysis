@@ -117,8 +117,13 @@ python benchmarks/run_research_candidates.py \
   --input-dir /path/to/real_mesh_inventory \
   --out /path/to/candidate-benchmark-results \
   --objects 1,2,3,4,5,6,7,8,9,10,11 \
-  --noise-repeats 20
+  --noise-repeats 20 \
+  --methods A
 ```
+
+Run the same command separately with `--methods B` and `--methods C`, each
+using a different output directory. Separate processes avoid accumulating
+native sparse-matrix and geometry-library allocations across candidate runs.
 
 Expected input names are `object_01.obj` through `object_11.obj`. The runner
 writes `candidate-benchmark.csv` and `candidate-benchmark.json`, with

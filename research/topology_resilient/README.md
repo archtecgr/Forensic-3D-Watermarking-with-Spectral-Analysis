@@ -212,3 +212,14 @@ change is justified. See
 ## Geometric fidelity assessment
 
 The displacement-versus-amplitude evidence and the missing surface-fidelity measurements are documented in [the geometric-fidelity assessment](geometric-fidelity-assessment-2026-12-29.md). No amplitude is considered safe or approved; the next benchmark revision must add normal displacement, symmetric surface distance, area/volume change, normal deviation, and mesh-validity metrics before domain-specific acceptance limits are set.
+
+
+The first geometric-fidelity measurement engine is implemented in
+`benchmarks/geometry_fidelity.py` and integrated into
+`benchmarks/run_research_candidates.py`. It reports same-topology normal
+displacement, area-weighted symmetric surface RMS/p95 distances, relative area
+and conditionally available volume change, closest-face normal deviation, and
+mesh validity. The runner records source-to-marked embedding metrics separately
+from marked-to-transformed metrics. These measurements do not set a safe
+distortion budget; domain-specific limits and held-out validation remain open.
+See [the updated assessment](geometric-fidelity-assessment-2026-12-29.md).

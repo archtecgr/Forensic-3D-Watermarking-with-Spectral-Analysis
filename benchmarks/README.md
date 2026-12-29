@@ -242,3 +242,29 @@ mesh and sigma). The full findings and limitations are documented in
 The run found that stronger amplitude improved correlation but did not produce
 a 0.70-threshold match in the expanded scanner-like noise panel; smoothing and
 decimation remain unresolved. Keep the default divisor at 1000.
+
+
+## Candidate D0 descriptor-transfer benchmark
+
+The unmarked Candidate D0 descriptor feasibility runner is
+`run_candidate_d0_descriptor.py`. It evaluates vertex permutation, linear
+subdivision, Gaussian noise, Taubin smoothing, vertex-cluster decimation, and
+a one-sided crop. It reports descriptor correlation and bidirectional
+surface coverage separately; the conservative correlation is withheld when
+either direction has insufficient overlap.
+
+Example:
+
+```bash
+python benchmarks/run_candidate_d0_descriptor.py \
+  --input-dir /path/to/real_mesh_inventory \
+  --out candidate-d0-results \
+  --objects 3 5 10
+```
+
+The runner writes JSON and CSV. The initial 36-row pilot on Objects 03, 05,
+and 10 is summarized in
+[candidate-d0-descriptor-pilot-2026-12-29.md](candidate-d0-descriptor-pilot-2026-12-29.md).
+This is a descriptor-transfer study, not a watermark embedding/detection
+benchmark. Linear subdivision is not independent remeshing, and the
+vertex-cluster decimator is not quadric-error decimation.

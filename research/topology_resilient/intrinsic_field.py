@@ -69,7 +69,7 @@ def _intrinsic_seed(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
     return candidates
 
 
-def _geodesic_distance(vertices: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, int]:
+def _geodesic_distance(vertices: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     n_components = connected_components(
         sparse.coo_matrix(
             (

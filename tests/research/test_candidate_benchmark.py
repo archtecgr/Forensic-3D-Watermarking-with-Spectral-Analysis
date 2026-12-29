@@ -73,3 +73,19 @@ def test_research_candidate_benchmark_writes_machine_readable_summary(tmp_path):
 def test_research_candidate_benchmark_handles_platforms_without_resource(monkeypatch):
     monkeypatch.setattr(benchmark, "resource", None)
     assert benchmark._rss_high_water_mib() is None
+
+
+
+def test_candidate_benchmark_reports_embedding_and_surface_fidelity():
+    vertices, faces = generate_sphere(radius=1.0, segments=12, rings=7)
+    marked = vertices * 1.001
+    metrics = benchmark._combined_distortion(
+        vertices, faces, marked, marked, faces, sample_count=1200, seed=31
+    )
+
+    assert metrics["embedding_rms_normal_displacement"] is not None
+    assert metrics["embedding_symmetric_surface_distance_rms"] > 0.0
+    assert metrics["embedding_surface_area_relative_change"] > 0.0
+    assert metrics["symmetric_surface_distance_rms"] == 0.0
+    assert metrics["rms_vertex_displacement"] == 0.0
+    assert metrics["embedding_reference_mesh_validity"]["watertight"] is True

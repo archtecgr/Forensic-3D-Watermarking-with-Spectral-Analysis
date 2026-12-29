@@ -104,3 +104,49 @@ Until those steps are complete, divisors 1000 and 250 remain experimental settin
 - `research/topology_resilient/protocol.yaml`
 
 This is a research assessment, not evidence of archaeological authenticity, provenance, ownership, chain of custody, conservation safety, or legal admissibility.
+
+
+## 6. Measurement engine implementation (2026-12-29)
+
+The first implementation is now available in `benchmarks/geometry_fidelity.py`
+and is integrated into `benchmarks/run_research_candidates.py`.
+
+Implemented outputs:
+
+- Corresponding-vertex RMS and peak Euclidean displacement (only when indexed
+  topology matches).
+- RMS and maximum absolute signed normal displacement, including
+  mean-edge-normalized values (same indexed topology only).
+- Symmetric surface RMS and p95 distance, normalized by reference mean edge.
+  Samples are deterministic and area-weighted; each sample is projected to
+  the exact closest triangle using `TriangleSurfaceIndex`. These are
+  Monte-Carlo surface-integral estimates, not continuous Hausdorff distances.
+- Relative surface-area change.
+- Relative volume change only when both meshes are watertight and
+  winding-consistent; otherwise the metric is explicitly unavailable.
+- Median and p95 closest-face normal deviation.
+- Mesh validity summaries for both meshes.
+- Separate `embedding_*` metrics (original source to marked mesh) and
+  unprefixed transformation metrics (marked mesh to transformed candidate).
+
+The benchmark records a fixed 4,000 samples per direction and a fixed seed by
+default. CSV rows are normalized to a stable metric schema, including skipped
+transform cases. Rigid-pose rows do not misreport unregistered coordinate-frame
+differences as geometric damage; their source-to-watermark embedding metrics
+remain available.
+
+Regression tests cover identical surfaces, a known planar normal offset,
+uniform scaling of area and volume, changed tessellation with unchanged
+underlying surface, deterministic sampling, invalid sample-count handling,
+and benchmark integration.
+
+**Validation status:** the GitHub Actions test matrix passed all 54 tests on
+Python 3.10, 3.11 and 3.12 for commit
+`8d5abf370b1106f164fb46cbf6acadffbd77a3ec`. A follow-up change normalizes
+the metric schema for every benchmark row; its CI run is queued separately.
+The existing synthetic benchmark job is also still running for the prior
+commit.
+
+This completes the measurement-engine implementation, not the geometric
+acceptance decision. No tolerance has been approved, no candidate amplitude
+has been promoted, and no production code or threshold has changed.

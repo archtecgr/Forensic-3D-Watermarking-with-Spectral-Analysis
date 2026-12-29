@@ -351,7 +351,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                             ]
                         else:
                             transformations = list(
-                                _transform_cases(source_v, source_f, seed + object_id, noise_repeats)
+                                _transform_cases(marked_v, source_f, seed + object_id, noise_repeats)
                             )
                     baseline = _evaluate(
                         object_id, method, "exact_marked", "positive",

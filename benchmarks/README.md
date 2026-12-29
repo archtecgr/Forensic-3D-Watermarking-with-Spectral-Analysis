@@ -268,3 +268,8 @@ and 10 is summarized in
 This is a descriptor-transfer study, not a watermark embedding/detection
 benchmark. Linear subdivision is not independent remeshing, and the
 vertex-cluster decimator is not quadric-error decimation.
+
+
+## Candidate D0.1 — intrinsic operator, registration, and QEM pilot
+
+The Candidate D0.1 experiment is documented in candidate-d0.1-pilot-2026-12-29.md. Run the operator/pose/unrelated-object panel with run_candidate_d01.py. The independent VTK quadric-error decimation pilot is run per object with run_candidate_d01_qem.py; it requires the optional requirements-research.txt dependency. These experiments compare unmarked scalar descriptors only and do not embed or detect a watermark.

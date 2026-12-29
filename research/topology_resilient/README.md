@@ -311,11 +311,11 @@ quadric-error decimation. Linear subdivision is not an independent remeshing
 algorithm.
 
 The initial local panel on uploaded Objects 03, 05, and 10 found descriptor
-correlations of approximately 0.929–0.945 after linear subdivision,
-0.99999 or higher under the tested Gaussian noise, 0.9998 or higher after
-Taubin smoothing, and 0.966–0.994 after vertex-cluster decimation up to 70%.
+correlations of approximately 0.928–0.948 after linear subdivision,
+0.999994 or higher under the tested Gaussian noise, 0.99987 or higher after
+Taubin smoothing, and 0.966–0.989 after vertex-cluster decimation up to 70%.
 These are descriptor-transfer correlations, not watermark detection rates.
-At 70% decimation, bidirectional coverage declined to approximately 0.85–0.90.
+At 70% decimation, bidirectional coverage declined to approximately 0.86–0.93.
 A 50% one-sided crop reduced reference-to-candidate coverage to approximately
 0.50; the conservative descriptor score was correctly withheld as
 INCONCLUSIVE. The panel is exploratory and does not include independent

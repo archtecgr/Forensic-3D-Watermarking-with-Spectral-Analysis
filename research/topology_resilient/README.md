@@ -56,12 +56,14 @@ not be used to protect valuable or sensitive assets.
   to vertex reordering.
 - The field is a radial function of one geodesic coordinate, not a fully
   general intrinsic surface signal.
-- The radial basis functions are correlated. An initial wrong-key experiment
-  produced a raw correlation of **0.7364**, above 0.70. Consequently, the
-  detector requires both the stored key identity and the correlation gate,
-  and exposes `correlation_verdict` separately. The key-identity gate is a
-  research control, not proof that the geometric signal alone distinguishes
-  keys. Improving the signal's intrinsic key discrimination is an open task.
+- The earlier, non-orthogonalized radial-basis version produced a wrong-key
+  raw correlation of **0.7364**, above 0.70. The current prototype
+  area-orthogonalizes the sampled features before applying key-derived
+  coefficients and adds a 24-key wrong-key panel regression test. The detector
+  still requires both stored key identity and the raw correlation gate; the
+  key-identity check is not counted as evidence of geometric discrimination.
+  The panel is a small synthetic regression, not a population-level security
+  evaluation or a cryptographic claim.
 - The current exact-surface projection relies on the existing triangle-surface
   index and its mesh-size/performance characteristics.
 - No claims are made about decimation, smoothing, voxel reconstruction,
@@ -76,9 +78,9 @@ python -m pytest -q tests/research/test_intrinsic_field.py
 ```
 
 The tests cover deterministic field generation, exact aligned detection,
-wrong-key and unmarked controls, linear subdivision transfer, and explicit
-rejection of disconnected meshes. They are prototype regression tests, not a
-robustness benchmark.
+a 24-key wrong-key score panel, unmarked controls, linear subdivision
+transfer, and explicit rejection of disconnected meshes. They are prototype
+regression tests, not a robustness benchmark.
 
 ## Next research tasks
 

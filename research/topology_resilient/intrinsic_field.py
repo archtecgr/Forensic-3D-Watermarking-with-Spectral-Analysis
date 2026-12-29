@@ -26,7 +26,7 @@ from surface_correspondence import TriangleSurfaceIndex
 
 
 _DEFAULT_CENTERS = tuple(float(x) for x in np.linspace(0.08, 0.92, 16))
-_DEFAULT_WIDTHS = tuple(0.12 for _ in _DEFAULT_CENTERS)
+_DEFAULT_WIDTHS = tuple(0.055 for _ in _DEFAULT_CENTERS)
 
 
 def _area_weighted_centroid(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:

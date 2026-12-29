@@ -124,9 +124,22 @@ def compute_heat_distance(
         _cotangent_operators(vertices, faces)
     )
 
-    adjacency = stiffness.copy()
-    adjacency.setdiag(0.0)
-    adjacency.eliminate_zeros()
+    # Connectivity is a topological property. Do not infer it from cotangent
+    # weights: valid edge weights can cancel to zero on some triangulations.
+    edges = np.vstack(
+        (faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]])
+    )
+    edges = np.unique(np.sort(edges, axis=1), axis=0)
+    adjacency = sparse.coo_matrix(
+        (
+            np.ones(2 * len(edges), dtype=np.float64),
+            (
+                np.concatenate((edges[:, 0], edges[:, 1])),
+                np.concatenate((edges[:, 1], edges[:, 0])),
+            ),
+        ),
+        shape=(len(vertices), len(vertices)),
+    ).tocsr()
     component_count, _ = sparse.csgraph.connected_components(
         adjacency, directed=False, return_labels=True
     )

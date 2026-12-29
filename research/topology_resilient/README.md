@@ -103,12 +103,13 @@ regression tests, not a robustness benchmark.
 
 An exploratory local reproduction on uploaded Objects 03, 05, and 10 found
 exact marked correlations above 0.998 and a maximum raw score of 0.5701 across
-72 wrong-key controls. However, on Object 03, the default embedding amplitude
-failed all three scanner-like noise trials even at sigma = 0.001 mean-edge
-length. A small amplitude sweep showed improved noise tolerance at larger
-displacements, with a corresponding increase in geometric distortion. No
-default was changed. The sample is too small to support general robustness
-claims.
+72 wrong-key controls. On Object 03, linear subdivision preserved the signal
+(correlation 0.9993), while Taubin smoothing and vertex-cluster decimation
+suppressed it below 0.09. The default embedding amplitude failed all three
+scanner-like noise trials even at sigma = 0.001 mean-edge length. A small
+amplitude sweep showed improved noise tolerance at larger displacements, with
+a corresponding increase in geometric distortion. No default was changed. The
+sample is too small to support general robustness claims.
 
 See [the pilot report](candidate-a-real-mesh-pilot-2026-12-29.md) and
 [raw CSV](candidate-a-real-mesh-pilot-2026-12-29.csv). The pilot was a

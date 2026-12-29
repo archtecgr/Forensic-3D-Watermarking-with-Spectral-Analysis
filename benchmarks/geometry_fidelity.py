@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import trimesh
-from scipy.spatial import cKDTree
+from surface_correspondence import TriangleSurfaceIndex
 
 
 def _as_mesh(vertices, faces):
@@ -38,8 +38,7 @@ def _surface_samples(mesh, count, seed):
     points, face_indices = trimesh.sample.sample_surface(
         mesh, count, seed=int(seed)
     )
-    normals = np.asarray(mesh.face_normals[face_indices], dtype=np.float64)
-    return np.asarray(points, dtype=np.float64), normals
+    return np.asarray(points, dtype=np.float64), np.asarray(face_indices, dtype=np.int64)
 
 
 def _validity(mesh):
@@ -120,12 +119,14 @@ def measure_geometric_fidelity(
                 "normal_displacement_valid_vertex_count": int(len(signed)),
             })
 
-    ref_points, ref_normals = _surface_samples(reference, sample_count, seed)
-    cand_points, cand_normals = _surface_samples(candidate, sample_count, seed + 1)
-    ref_tree = cKDTree(ref_points)
-    cand_tree = cKDTree(cand_points)
-    ref_to_cand_distance, ref_to_cand_index = cand_tree.query(ref_points, k=1)
-    cand_to_ref_distance, cand_to_ref_index = ref_tree.query(cand_points, k=1)
+    ref_points, ref_face_ids = _surface_samples(reference, sample_count, seed)
+    cand_points, cand_face_ids = _surface_samples(candidate, sample_count, seed + 1)
+    # Exact closest-point-to-triangle queries use the repository's spatial
+    # triangle index; only the surface integral is Monte-Carlo sampled.
+    candidate_surface = TriangleSurfaceIndex(candidate.vertices, candidate.faces)
+    reference_surface = TriangleSurfaceIndex(reference.vertices, reference.faces)
+    _, ref_to_cand_distance, ref_to_cand_face, _ = candidate_surface.query(ref_points)
+    _, cand_to_ref_distance, cand_to_ref_face, _ = reference_surface.query(cand_points)
     both_distances = np.concatenate((ref_to_cand_distance, cand_to_ref_distance))
     result.update({
         "symmetric_surface_distance_rms": float(
@@ -140,10 +141,11 @@ def measure_geometric_fidelity(
         ),
     })
 
-    # Compare sampled face normals at nearest sampled surface locations. This
-    # is an area-sampled estimate, not exact point-to-triangle normal matching.
-    paired_ref = cand_normals[ref_to_cand_index]
-    paired_cand = ref_normals[cand_to_ref_index]
+    # Compare normals of the exact closest triangles in both directions.
+    ref_normals = np.asarray(reference.face_normals[ref_face_ids], dtype=np.float64)
+    cand_normals = np.asarray(candidate.face_normals[cand_face_ids], dtype=np.float64)
+    paired_ref = candidate.face_normals[ref_to_cand_face]
+    paired_cand = reference.face_normals[cand_to_ref_face]
     dots = np.concatenate((
         np.einsum("ij,ij->i", ref_normals, paired_ref),
         np.einsum("ij,ij->i", cand_normals, paired_cand),

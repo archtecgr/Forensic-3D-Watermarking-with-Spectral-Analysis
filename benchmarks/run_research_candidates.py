@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from mesh_io import load_mesh
 from spectral_engine import compute_average_edge_length
+from benchmarks.geometry_fidelity import measure_geometric_fidelity
 from research.topology_resilient.intrinsic_field import (
     embed_intrinsic_field,
     detect_intrinsic_field,
@@ -208,24 +209,50 @@ def _score_fields(method, result):
     }
 
 
-def _distortion(reference, candidate, reference_faces):
+def _distortion(reference, candidate, reference_faces, candidate_faces=None,
+                sample_count=4000, seed=20261229):
     reference = np.asarray(reference, dtype=np.float64)
     candidate = np.asarray(candidate, dtype=np.float64)
-    if reference.shape != candidate.shape:
-        return {
-            "rms_vertex_displacement": None,
-            "peak_vertex_displacement": None,
-            "rms_over_mean_edge": None,
-            "peak_over_mean_edge": None,
-        }
-    displacement = np.linalg.norm(candidate - reference, axis=1)
+    candidate_faces = (
+        np.asarray(reference_faces, dtype=np.int64)
+        if candidate_faces is None else np.asarray(candidate_faces, dtype=np.int64)
+    )
     mean_edge = compute_average_edge_length(reference, reference_faces)
-    return {
-        "rms_vertex_displacement": float(np.sqrt(np.mean(displacement ** 2))),
-        "peak_vertex_displacement": float(np.max(displacement)),
-        "rms_over_mean_edge": float(np.sqrt(np.mean(displacement ** 2)) / mean_edge),
-        "peak_over_mean_edge": float(np.max(displacement) / mean_edge),
+    result = {
+        "rms_vertex_displacement": None,
+        "peak_vertex_displacement": None,
+        "rms_over_mean_edge": None,
+        "peak_over_mean_edge": None,
     }
+    if reference.shape == candidate.shape:
+        displacement = np.linalg.norm(candidate - reference, axis=1)
+        result.update({
+            "rms_vertex_displacement": float(np.sqrt(np.mean(displacement ** 2))),
+            "peak_vertex_displacement": float(np.max(displacement)),
+            "rms_over_mean_edge": float(np.sqrt(np.mean(displacement ** 2)) / mean_edge),
+            "peak_over_mean_edge": float(np.max(displacement) / mean_edge),
+        })
+    result.update(measure_geometric_fidelity(
+        reference, reference_faces, candidate, candidate_faces,
+        sample_count=sample_count, seed=seed,
+    ))
+    return result
+
+
+def _combined_distortion(source_v, source_f, marked_v, candidate_v, candidate_f,
+                         sample_count=4000, seed=20261229):
+    # Transformation distortion is measured relative to the embedded mesh;
+    # embedding distortion is measured independently relative to the source.
+    result = _distortion(
+        marked_v, candidate_v, source_f, candidate_f,
+        sample_count=sample_count, seed=seed,
+    )
+    embedding = _distortion(
+        source_v, marked_v, source_f, source_f,
+        sample_count=sample_count, seed=seed,
+    )
+    result.update({f"embedding_{key}": value for key, value in embedding.items()})
+    return result
 
 
 def _row(object_id, method, case, category, verdict, result, embed_seconds,
@@ -282,7 +309,7 @@ def _evaluate(object_id, method, case, category, candidate_v, candidate_f,
             object_id, method, case, category, "INCONCLUSIVE", result,
             embed_seconds, 0.0, len(source_v), len(source_f),
             len(candidate_v), len(candidate_f),
-            _distortion(marked_v, candidate_v, source_f),
+            _combined_distortion(source_v, source_f, marked_v, candidate_v, candidate_f),
         )
 
     # Candidate C deliberately reports INCONCLUSIVE for changed indexed
@@ -300,7 +327,7 @@ def _evaluate(object_id, method, case, category, candidate_v, candidate_f,
             object_id, method, case, category, "INCONCLUSIVE", result,
             embed_seconds, 0.0, len(source_v), len(source_f),
             len(candidate_v), len(candidate_f),
-            _distortion(marked_v, candidate_v, source_f),
+            _combined_distortion(source_v, source_f, marked_v, candidate_v, candidate_f),
         )
 
     started = time.perf_counter()
@@ -399,6 +426,16 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                         for metric in (
                             "rms_vertex_displacement", "peak_vertex_displacement",
                             "rms_over_mean_edge", "peak_over_mean_edge",
+                            "rms_normal_displacement", "max_abs_normal_displacement",
+                            "rms_normal_displacement_over_mean_edge",
+                            "max_abs_normal_displacement_over_mean_edge",
+                            "symmetric_surface_distance_rms",
+                            "symmetric_surface_distance_p95",
+                            "symmetric_surface_distance_rms_over_mean_edge",
+                            "symmetric_surface_distance_p95_over_mean_edge",
+                            "normal_deviation_median_degrees",
+                            "normal_deviation_p95_degrees",
+                            "surface_area_relative_change", "volume_relative_change",
                         ):
                             rigid_row[metric] = None
                         object_rows.append(rigid_row)

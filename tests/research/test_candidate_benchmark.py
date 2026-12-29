@@ -1,0 +1,65 @@
+import json
+
+import numpy as np
+
+from generate_test_mesh import generate_sphere
+from benchmarks.run_research_candidates import (
+    METHODS,
+    THRESHOLD,
+    _cluster_decimate,
+    _transform_cases,
+    _write_outputs,
+)
+
+
+def test_research_candidate_benchmark_transform_suite_is_deterministic():
+    vertices, faces = generate_sphere(radius=1.0, segments=12, rings=7)
+    first = list(_transform_cases(vertices, faces, seed=1234, noise_repeats=1))
+    second = list(_transform_cases(vertices, faces, seed=1234, noise_repeats=1))
+
+    assert [item[0] for item in first] == [item[0] for item in second]
+    assert len(first) == 9
+    for (name_a, va, fa, category_a), (name_b, vb, fb, category_b) in zip(first, second):
+        assert name_a == name_b
+        assert category_a == category_b
+        assert va.shape == vb.shape
+        assert fa.shape == fb.shape
+        assert np.array_equal(va, vb)
+        assert np.array_equal(fa, fb)
+
+
+def test_research_candidate_benchmark_cluster_decimation_produces_valid_mesh():
+    vertices, faces = generate_sphere(radius=1.0, segments=14, rings=8)
+    reduced_v, reduced_f = _cluster_decimate(vertices, faces, 0.50)
+
+    assert len(reduced_v) < len(vertices)
+    assert len(reduced_f) > 0
+    assert reduced_f.min() >= 0
+    assert reduced_f.max() < len(reduced_v)
+    assert np.isfinite(reduced_v).all()
+
+
+def test_research_candidate_benchmark_writes_machine_readable_summary(tmp_path):
+    rows = [{
+        "object_id": 3,
+        "candidate": "A",
+        "case": "exact_marked",
+        "category": "positive",
+        "verdict": "MATCH",
+        "correlation": 0.99,
+    }]
+    summaries = [{
+        "object_id": 3,
+        "source": "object_03.obj",
+        "status": "completed",
+        "cases": 1,
+        "errors": 0,
+    }]
+    _write_outputs(tmp_path, rows, summaries)
+
+    payload = json.loads((tmp_path / "candidate-benchmark.json").read_text())
+    assert payload["threshold"] == THRESHOLD
+    assert payload["methods"] == list(METHODS)
+    assert payload["rows"] == 1
+    assert payload["counts_by_candidate"]["A"]["MATCH"] == 1
+    assert (tmp_path / "candidate-benchmark.csv").exists()

@@ -13,7 +13,10 @@ import argparse
 import csv
 import json
 import math
-import resource
+try:
+    import resource
+except ImportError:  # Windows has no resource module.
+    resource = None
 import sys
 import time
 import traceback
@@ -44,9 +47,12 @@ THRESHOLD = 0.70
 METHODS = ("A", "B", "C")
 
 
-def _rss_high_water_mib() -> float:
+def _rss_high_water_mib() -> float | None:
     # Linux reports KiB; macOS reports bytes. This is process-wide high-water
-    # memory, not a per-case allocation measurement.
+    # memory, not a per-case allocation measurement. Windows has no resource
+    # module in the standard library, so memory is explicitly unavailable there.
+    if resource is None:
+        return None
     value = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     if sys.platform == "darwin":
         value /= 1024.0 * 1024.0

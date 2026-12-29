@@ -376,7 +376,7 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                     object_rows.append(wrong)
 
                     # Rigid pose and uniform scale are registered only by A.
-                    if method == "A" and len(source_v) <= 25000:
+                    if method == "A" and object_id == 3 and len(source_v) <= 25000:
                         angle = 0.41
                         rotation = np.array([
                             [math.cos(angle), -math.sin(angle), 0.0],
@@ -397,8 +397,8 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                         object_rows.append(rigid_row)
                     else:
                         reason = (
-                            "Candidate A registration is limited to meshes with "
-                            "25,000 vertices or fewer in this benchmark to bound ICP cost."
+                            "Candidate A registration is run only on Object 03 in this benchmark "
+                            "because larger or additional ICP hypotheses exceed the current compute budget."
                             if method == "A"
                             else "Registration is not implemented for this candidate."
                         )

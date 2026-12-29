@@ -16,6 +16,19 @@ For each object, a keyed intrinsic field was generated with 16 effective channel
 
 All three exact marked controls exceeded 0.70. All three unmarked controls had zero signed-offset correlation. The 72 wrong-key raw correlations remained below 0.70; the highest observed was 0.570039. These are three meshes and a finite key panel, not a population-level false-accept estimate or a cryptographic security assessment.
 
+### Topology changes on Object 03
+
+| Candidate transformation | Candidate vertices | Raw correlation |
+|---|---:|---:|
+| Linear subdivision | 77,264 | 0.999287 |
+| Taubin smoothing, 5 iterations | 19,307 | 0.016291 |
+| Taubin smoothing, 20 iterations | 19,307 | 0.014586 |
+| Vertex-cluster decimation, about 25% reduction | 14,481 | 0.085124 |
+| Vertex-cluster decimation, about 50% reduction | 9,653 | 0.058534 |
+| Vertex-cluster decimation, about 70% reduction | 5,793 | 0.029998 |
+
+Linear subdivision preserved the signal in this test. Smoothing and all three decimation levels suppressed it far below the frozen 0.70 threshold. Decimation used a deterministic vertex-clustering approximation, not quadric-error decimation; the detector score used candidate vertices projected to the reference surface and did not impose a bidirectional coverage gate.
+
 ### Scanner-like noise on Object 03 at default amplitude
 
 | Sigma / mean edge | Trials | Correlation range | Median | False rejects |
@@ -42,12 +55,12 @@ Higher amplitude improves this particular noise test but increases geometric dis
 
 Candidate A now shows promising aligned exact-mesh key discrimination on these three connected meshes, but its default-amplitude noise robustness is inadequate in this pilot. The amplitude sweep exposes a measurable robustness/distortion trade-off; choosing a larger amplitude requires a separate geometric-fidelity assessment and broader held-out testing. Do not lower the threshold or silently change the default.
 
-This pilot did **not** test real-mesh rigid registration, decimation, remeshing, smoothing, cropping, voxel reconstruction, fragmented meshes, adversarial watermark removal, independent physical specimens, provenance, ownership, or chain of custody. It does not establish archaeological authenticity or forensic/legal reliability.
+This pilot did **not** test real-mesh rigid registration, general remeshing beyond linear subdivision, cropping, voxel reconstruction, fragmented meshes, adversarial watermark removal, independent physical specimens, provenance, ownership, or chain of custody. It does not establish archaeological authenticity or forensic/legal reliability.
 
 ## Reproducibility and implementation status
 
 - Research branch: `research/topology-resilient-embedding`.
 - Candidate A module: `research/topology_resilient/intrinsic_field.py`.
-- CI regression suite: 34 tests passed on Python 3.10, 3.11, and 3.12 for the registration-test commit (`79287e1ca3df5f8e9055cbfab6fb446a6bcefbf6`). The existing synthetic benchmark job in that workflow is separate from Candidate A and was still running when this report was prepared.
-- The local pilot used the uploaded OBJ meshes and a standalone reproduction of Candidate A's field and exact triangle-projection calculations. It is not a committed repository benchmark runner.
+- CI regression suite: 34 tests passed on Python 3.10, 3.11, and 3.12 for the registration-test commit (`79287e1ca3df5f8e9055cbfab6fb446a6bcefbf6`). The existing synthetic benchmark job in that workflow is separate from Candidate A and completed successfully.
+- The local pilot used the uploaded OBJ meshes and a standalone reproduction of Candidate A's field and exact triangle-projection calculations. It is not a committed repository benchmark runner. The local topology probes were exploratory and used a simple vertex-clustering decimator.
 - Production defaults, the 0.70 threshold, main branch, and existing production audit path remain unchanged.

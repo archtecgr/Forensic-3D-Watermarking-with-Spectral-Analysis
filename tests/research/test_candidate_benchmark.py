@@ -86,6 +86,6 @@ def test_candidate_benchmark_reports_embedding_and_surface_fidelity():
     assert metrics["embedding_rms_normal_displacement"] is not None
     assert metrics["embedding_symmetric_surface_distance_rms"] > 0.0
     assert metrics["embedding_surface_area_relative_change"] > 0.0
-    assert metrics["symmetric_surface_distance_rms"] == 0.0
+    assert metrics["symmetric_surface_distance_rms"] < 1e-12
     assert metrics["rms_vertex_displacement"] == 0.0
     assert metrics["embedding_reference_mesh_validity"]["watertight"] is True

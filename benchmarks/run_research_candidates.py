@@ -112,6 +112,24 @@ def _cluster_decimate(vertices, faces, reduction):
     return _mesh(*best)
 
 
+def _transformation_manifest(noise_repeats):
+    cases = [
+        ("linear_subdivision", "topology"),
+        ("cluster_decimation_25pct", "topology"),
+        ("cluster_decimation_50pct", "topology"),
+        ("cluster_decimation_70pct", "topology"),
+        ("taubin_smoothing_5", "geometry"),
+        ("taubin_smoothing_20", "geometry"),
+    ]
+    for sigma in (0.001, 0.002, 0.005):
+        for repeat in range(noise_repeats):
+            cases.append((
+                f"gaussian_noise_{sigma:g}_edge_trial_{repeat + 1:02d}",
+                "noise",
+            ))
+    return cases
+
+
 def _transform_cases(vertices, faces, seed, noise_repeats):
     source = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
 
@@ -326,9 +344,15 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                         method, source_v, source_f, key
                     )
                     if transformations is None:
-                        transformations = list(
-                            _transform_cases(source_v, source_f, seed + object_id, noise_repeats)
-                        )
+                        if len(source_v) > 25000:
+                            transformations = [
+                                (case, None, None, category)
+                                for case, category in _transformation_manifest(noise_repeats)
+                            ]
+                        else:
+                            transformations = list(
+                                _transform_cases(source_v, source_f, seed + object_id, noise_repeats)
+                            )
                     baseline = _evaluate(
                         object_id, method, "exact_marked", "positive",
                         marked_v, source_f, metadata, key,
@@ -388,6 +412,24 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                         ))
 
                     for case, candidate_v, candidate_f, category in (transformations or []):
+                        if candidate_v is None:
+                            row = _row(
+                                object_id, method, case, category, "INCONCLUSIVE",
+                                {"reason": (
+                                    "Transformation was not generated because the "
+                                    "source mesh exceeds the 25,000-vertex compute budget."
+                                )},
+                                embed_seconds, 0.0, len(source_v), len(source_f),
+                                None, None,
+                                {
+                                    "rms_vertex_displacement": None,
+                                    "peak_vertex_displacement": None,
+                                    "rms_over_mean_edge": None,
+                                    "peak_over_mean_edge": None,
+                                },
+                            )
+                            object_rows.append(row)
+                            continue
                         try:
                             row = _evaluate(
                                 object_id, method, case, category,

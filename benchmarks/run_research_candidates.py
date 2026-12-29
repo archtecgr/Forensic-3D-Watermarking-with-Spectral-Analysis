@@ -308,6 +308,19 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
             transformations = None
 
             for method in methods:
+                if method == "C" and len(source_v) > 25000:
+                    object_rows.append(_row(
+                        object_id, method, "embedding", "setup", "INCONCLUSIVE",
+                        {"reason": (
+                            "Candidate C spectral eigensolver is limited to "
+                            "25,000 vertices in this benchmark to bound sparse "
+                            "eigensolver cost."
+                        )},
+                        0.0, 0.0, len(source_v), len(source_f),
+                        len(source_v), len(source_f),
+                        _distortion(source_v, source_v, source_f),
+                    ))
+                    continue
                 try:
                     marked_v, metadata, embed_seconds = _embed(
                         method, source_v, source_f, key
@@ -392,12 +405,15 @@ def run(input_dir, output_dir, object_ids, noise_repeats, seed, methods=METHODS)
                             )
                         object_rows.append(row)
                 except Exception as exc:
+                    disconnected = "one connected component" in str(exc)
                     object_rows.append(_row(
-                        object_id, method, "embedding", "setup", "ERROR", None,
+                        object_id, method, "embedding", "setup",
+                        "INCONCLUSIVE" if disconnected else "ERROR",
+                        {"reason": str(exc)} if disconnected else None,
                         0.0, 0.0, len(source_v), len(source_f),
                         len(source_v), len(source_f),
                         _distortion(source_v, source_v, source_f),
-                        error=f"{type(exc).__name__}: {exc}",
+                        error=None if disconnected else f"{type(exc).__name__}: {exc}",
                     ))
 
             rows.extend(object_rows)

@@ -157,3 +157,40 @@ The 2026-12-29 unified A/B/C pilot and its limitations are documented in
 The benchmark found reliable exact-marked and subdivision controls on the
 connected meshes, but decimation, smoothing and scanner-like noise remain
 major weaknesses. No production settings were changed.
+
+
+## Geometric-fidelity metrics for research candidates
+
+The unified candidate runner now records both embedding distortion (original
+source to marked mesh) and transformation distortion (marked mesh to each
+transformed candidate). Alongside the existing corresponding-vertex RMS and
+peak displacement, it reports:
+
+- RMS and maximum absolute signed normal displacement when indexed topology is
+  unchanged;
+- symmetric sampled-surface RMS and 95th-percentile distances, using
+  area-weighted deterministic samples and exact closest-triangle projection
+  through `TriangleSurfaceIndex`;
+- relative surface-area change;
+- relative volume change only when both meshes are watertight and
+  winding-consistent;
+- median and 95th-percentile closest-face normal deviation;
+- mesh validity summaries (watertightness, winding consistency, degenerate
+  faces, unreferenced vertices, and connected-component count).
+
+Surface integrals use 4,000 deterministic samples per direction by default.
+They are Monte-Carlo estimates, not exact continuous Hausdorff distances.
+Normal-displacement correspondence metrics are omitted for changed indexed
+topology; surface metrics remain available. Rigid-pose rows suppress
+unregistered coordinate-frame distortion values while retaining the
+source-to-watermark embedding metrics.
+
+Run the metric regression tests with:
+
+```bash
+python -m pytest -q tests/research/test_geometry_fidelity.py tests/research/test_candidate_benchmark.py
+```
+
+These metrics do not define acceptance tolerances. Domain-specific geometric
+limits must be predeclared against scan repeatability and intended conservation
+or metrology use before any watermark amplitude is promoted.

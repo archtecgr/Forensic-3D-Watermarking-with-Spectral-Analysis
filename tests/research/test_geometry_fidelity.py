@@ -3,6 +3,7 @@ import trimesh
 
 from benchmarks.geometry_fidelity import measure_geometric_fidelity
 
+
 def test_identical_mesh_has_zero_geometric_change_and_deterministic_metrics():
     mesh = trimesh.creation.icosphere(subdivisions=2, radius=1.0)
     vertices, faces = mesh.vertices, mesh.faces
@@ -18,6 +19,8 @@ def test_identical_mesh_has_zero_geometric_change_and_deterministic_metrics():
     assert first["rms_normal_displacement"] == 0.0
     assert first["max_abs_normal_displacement"] == 0.0
     assert first["symmetric_surface_distance_rms"] < 1e-12
+    assert first["reference_to_candidate_surface_distance_p95"] < 1e-12
+    assert first["candidate_to_reference_surface_distance_p95"] < 1e-12
     assert first["surface_area_relative_change"] == 0.0
     assert first["volume_relative_change"] == 0.0
     assert first["volume_metric_available"] is True
@@ -80,6 +83,37 @@ def test_changed_tessellation_uses_surface_metrics_without_vertex_correspondence
     assert result["symmetric_surface_distance_rms_over_mean_edge"] < 0.01
     assert result["surface_area_relative_change"] < 1e-10
     assert result["volume_relative_change"] is not None
+
+
+def test_directional_surface_metrics_expose_one_sided_cropping():
+    # A two-cell planar strip is the reference. The candidate retains only
+    # the right cell, so candidate-to-reference should be near zero while
+    # reference-to-candidate records the omitted left-hand surface.
+    vertices = np.array([
+        [-1.0, -1.0, 0.0],
+        [ 0.0, -1.0, 0.0],
+        [ 1.0, -1.0, 0.0],
+        [-1.0,  1.0, 0.0],
+        [ 0.0,  1.0, 0.0],
+        [ 1.0,  1.0, 0.0],
+    ])
+    reference_faces = np.array([
+        [0, 1, 4], [0, 4, 3],
+        [1, 2, 5], [1, 5, 4],
+    ])
+    cropped_faces = reference_faces[2:]
+
+    result = measure_geometric_fidelity(
+        vertices, reference_faces, vertices, cropped_faces,
+        sample_count=2400, seed=23,
+    )
+
+    assert result["reference_to_candidate_surface_distance_p95"] > 0.25
+    assert result["candidate_to_reference_surface_distance_p95"] < 1e-10
+    assert result["reference_to_candidate_surface_distance_rms"] > (
+        result["candidate_to_reference_surface_distance_rms"] + 0.1
+    )
+    assert np.isclose(result["surface_area_relative_change"], -0.5)
 
 
 def test_invalid_sample_count_is_rejected():

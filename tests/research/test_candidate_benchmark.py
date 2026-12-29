@@ -3,6 +3,7 @@ import json
 import numpy as np
 
 from generate_test_mesh import generate_sphere
+from benchmarks import run_research_candidates as benchmark
 from benchmarks.run_research_candidates import (
     METHODS,
     THRESHOLD,
@@ -66,3 +67,9 @@ def test_research_candidate_benchmark_writes_machine_readable_summary(tmp_path):
     assert payload["evaluation_metrics"]["A"]["exact_positive_false_rejects"] == 0
     assert payload["evaluation_metrics"]["A"]["negative_control_false_accepts"] == 0
     assert (tmp_path / "candidate-benchmark.csv").exists()
+
+
+
+def test_research_candidate_benchmark_handles_platforms_without_resource(monkeypatch):
+    monkeypatch.setattr(benchmark, "resource", None)
+    assert benchmark._rss_high_water_mib() is None

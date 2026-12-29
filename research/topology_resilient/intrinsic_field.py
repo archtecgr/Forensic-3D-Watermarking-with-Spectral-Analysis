@@ -101,8 +101,8 @@ def _geodesic_distance(vertices: np.ndarray, faces: np.ndarray) -> tuple[np.ndar
     weights = np.concatenate((lengths, lengths))
     graph = sparse.coo_matrix((weights, (rows, cols)), shape=(len(vertices), len(vertices))).tocsr()
     seeds = _intrinsic_seed(vertices, faces)
-    seed_distances = np.asarray(
-        dijkstra(graph, directed=False, indices=seeds), dtype=np.float64
+    seed_distances = np.atleast_2d(
+        np.asarray(dijkstra(graph, directed=False, indices=seeds), dtype=np.float64)
     )
     distances = np.mean(seed_distances, axis=0)
     if not np.isfinite(distances).all() or float(np.max(distances)) <= np.finfo(float).tiny:

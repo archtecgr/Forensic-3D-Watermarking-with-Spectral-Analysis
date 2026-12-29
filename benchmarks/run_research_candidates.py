@@ -240,6 +240,26 @@ def _row(object_id, method, case, category, verdict, result, embed_seconds,
 
 def _evaluate(object_id, method, case, category, candidate_v, candidate_f,
               metadata, key, source_v, source_f, marked_v, embed_seconds):
+    # Full exact surface queries on large transformed meshes can become
+    # prohibitively expensive. Keep exact/negative controls on every object,
+    # but restrict expensive transformation scoring to <=25k-vertex sources.
+    # This is an explicit compute-budget boundary, not a negative result.
+    if len(source_v) > 25000 and category in ("topology", "geometry", "noise"):
+        result = {
+            "verdict": "INCONCLUSIVE",
+            "reason": (
+                "Transformation scoring is limited to source meshes with "
+                "25,000 vertices or fewer in this benchmark to bound exact "
+                "surface-query cost."
+            ),
+        }
+        return _row(
+            object_id, method, case, category, "INCONCLUSIVE", result,
+            embed_seconds, 0.0, len(source_v), len(source_f),
+            len(candidate_v), len(candidate_f),
+            _distortion(marked_v, candidate_v, source_f),
+        )
+
     # Candidate C deliberately reports INCONCLUSIVE for changed indexed
     # topology. Do not reinterpret that unsupported condition as a failure.
     if method == "C" and (

@@ -76,3 +76,19 @@ def test_heat_distance_uses_mesh_connectivity_not_cotangent_weight_graph():
     assert np.isfinite(distance).all()
     assert distance[0] == pytest.approx(0.0, abs=1e-10)
     assert np.max(distance) > 0.0
+
+
+def test_heat_distance_accepts_distributed_source_density():
+    mesh = trimesh.creation.icosphere(subdivisions=2, radius=1.0)
+    weights = np.zeros(len(mesh.vertices))
+    weights[[0, 12, 24]] = [0.2, 0.3, 0.5]
+    distance = compute_heat_distance(mesh.vertices, mesh.faces, source_weights=weights)
+    assert np.isfinite(distance).all()
+    assert np.min(distance) == pytest.approx(0.0, abs=1e-10)
+
+
+def test_heat_distance_rejects_invalid_source_weights():
+    mesh = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+    weights = np.zeros(len(mesh.vertices))
+    with pytest.raises(ValueError, match="positive total"):
+        compute_heat_distance(mesh.vertices, mesh.faces, source_weights=weights)
